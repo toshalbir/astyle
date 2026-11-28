@@ -10,7 +10,7 @@ const TOPIC = TOPIC_OVERRIDE || "wu-widget-4e91c7a2b8d60f35";
 const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
 const REFRESH_MINUTEN = 15;                  // iOS beslist uiteindelijk; rustiger voor je budget
-const VERSIE = "11";                         // staat in de voetregel van de widget
+const VERSIE = "12";                         // staat in de voetregel van de widget
 const APP_URL = "https://toshalbir.github.io/astyle/";
 
 const fm = FileManager.local();
@@ -114,6 +114,11 @@ function readCache() {
 function writeCache(obj) {
   try { fm.writeString(cachePath, JSON.stringify(obj)); } catch (error) {}
 }
+// Beide widgets delen één cache. Overschrijf hem niet met oudere gegevens.
+function schrijfCache(obj) {
+  if (oud && typeof oud.at === "number" && (Number(obj.at) || 0) < oud.at) return;
+  writeCache(obj);
+}
 
 // Absolute start-/einddatum van een record. Eind vóór start = nachtdienst.
 function tijdenVoor(rec, key) {
@@ -192,15 +197,10 @@ if (oud && oud.date === vandaag) {
   vanVandaag.sort(function (a, b) { return b.tijd - a.tijd; });
 }
 
-// Kies het nieuwste bericht mét een geldig beginuur. Een bewuste wissing
-// (clear, vanaf de bijgewerkte astyle-app) gaat daar wél overheen.
-const metStart = vanVandaag
-  .filter(function (b) { return !!startUit(b.d, vandaag); })
-  .sort(function (a, b) {                    // volledig urenoverzicht eerst
-    const ar = a.d.records && Object.keys(a.d.records).length ? 1 : 0;
-    const br = b.d.records && Object.keys(b.d.records).length ? 1 : 0;
-    return br - ar || b.tijd - a.tijd;
-  });
+// Kies het nieuwste bericht mét een geldig beginuur. Hetzelfde algoritme als
+// de lockscreen-widget, zodat beide widgets altijd hetzelfde bedrag tonen.
+// Een bewuste wissing (clear) gaat wél overheen.
+const metStart = vanVandaag.filter(function (b) { return !!startUit(b.d); });
 const wissing = vanVandaag
   .filter(function (b) { return b.d.clear === true; })
   .sort(function (a, b) { return b.tijd - a.tijd; })[0];
@@ -240,7 +240,7 @@ if (data) {
   info.yearMin = pcYearMin !== null ? pcYearMin :
     ((typeof data.yearMin === "number" && isFinite(data.yearMin)) ? data.yearMin : null);
   if (!info.records) info.oud = true;
-  writeCache({
+  schrijfCache({
     date: vandaag,
     start: info.start ? hhmm(info.start.h, info.start.m) : "",
     end: info.eind ? hhmm(info.eind.h, info.eind.m) : "",
@@ -265,7 +265,7 @@ if (data) {
       Number(gisterNacht.d.rate) : UURLOON_FALLBACK;
     info.geenStart = true;
     info.yearMin = pcYearMin;
-    writeCache({
+    schrijfCache({
       date: vandaag, start: "", end: "", rate: info.tarief,
       records: info.records, yearMin: info.yearMin,
       pcYearMin: pcBerichten.length ? pcYearMin : null,
@@ -359,7 +359,8 @@ async function bouwWidget() {
   widget.refreshAfterDate = new Date(
     Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
   );
-  widget.url = APP_URL;
+  // Geen widget.url: tikken op de widget opende anders een losse Safari-pagina
+  // met oude gegevens in plaats van de app op je home screen.
 
   const kop = widget.addText(info.oud ? "VERDIEND · VERSE APP NODIG" : "VERDIEND");
   kop.font = Font.mediumSystemFont(13);

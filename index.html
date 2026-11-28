@@ -105,6 +105,9 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
   <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1>
 </header>
 <main>
+  <p class="hint" id="safariHint" hidden style="margin:0 0 12px;padding:10px 12px;background:#fff7ed;border-radius:10px;color:#9a3412">
+    Je kijkt naar een losse Safari-pagina met eigen gegevens. Open de app via het icoon op je <strong>home screen</strong> voor actuele uren.
+  </p>
 
   <div class="card">
     <div class="weeknav">
@@ -140,8 +143,11 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
     <p id="lastExport" style="margin-top:10px;margin-bottom:0"></p>
   </div>
 <div class="card sync">
-    <div class="btns"><button id="restore">Herstel van pc&hellip;</button></div>
-    <p style="margin:8px 0 0">Kies het nieuwste <strong>werkuren-pc-snapshot-....json</strong> in je synchronisatiemap (bijvoorbeeld OneDrive ▸ werkuren), niet onder &ldquo;Recent&rdquo;.</p>
+    <div class="btns">
+      <button class="primary" id="restoreOnline">Nieuwste pc-data ophalen</button>
+      <button id="restore">Herstelbestand kiezen&hellip;</button>
+    </div>
+    <p style="margin:8px 0 0">De eerste knop haalt de nieuwste gegevens via de koppelcode op. Het bestand is alleen nodig als de koppeling niet werkt; kies dan <strong>werkuren-pc-snapshot-....json</strong> in je synchronisatiemap, niet onder &ldquo;Recent&rdquo;.</p>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
   </div>
 <div class="card sync">
@@ -166,6 +172,10 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 "use strict";
 const STORE_KEY = "werkuren-test.v1";   // eigen opslag: raakt de gewone Werkuren-app niet aan
 const DAY_NAMES = ["Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag","Zondag"];   // 7 gelijkwaardige dagen
+// Een losse Safari-pagina heeft een eigen opslag. Die mag niet naar het widget-
+// topic of naar de pc sturen, anders overschrijft hij de actuele app-gegevens.
+const IS_PWA = navigator.standalone === true ||
+  !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 
 /* ---------- opslag ---------- */
 let state = { records: {}, deleted: {}, rate: 13, lastExport: null, deposits: {}, corrections: {} };
@@ -265,6 +275,7 @@ async function fetchMetTimeout(url, opties, ms) {
 }
 
 async function publiceerWidgetNu(beacon) {
+  if (!IS_PWA) { widgetPending = false; return; }   // geen oude Safari-kopie het topic laten overschrijven
   try {
     const nu = new Date();
     const dag = iso(nu);
@@ -776,6 +787,10 @@ $("copy").addEventListener("click", async () => {
 });
 
 /* ---------- herstellen van pc-snapshot ---------- */
+$("restoreOnline").addEventListener("click", () => {
+  if (!state.pair) { toast("Koppel eerst met de pc."); return; }
+  pullPc(true);                       // nieuwste versleutelde snapshot, ook over oude wissingmarkeringen
+});
 $("restore").addEventListener("click", () => $("restoreFile").click());
 $("restoreFile").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -875,7 +890,7 @@ function markDirty() {
   clearTimeout(sendTimer); sendTimer = setTimeout(() => trySend(), 4000); setPairStatus();
 }
 async function trySend(force, leave) {
-  if (!state.pair || sending || (!state.dirty && !force)) return;
+  if (!IS_PWA || !state.pair || sending || (!state.dirty && !force)) return;
   flush(); const r0 = rev; sending = true; setPairStatus("Verzenden…");
   try {
     const { topic, msgs } = await pack(buildWindow(), state.pair);
@@ -978,6 +993,7 @@ async function pullPc(force) {
     }
   } catch (e) { pullNote = "pc: fout (" + (e && e.message ? e.message : e) + ")"; }
   pulling = false; setPairStatus();
+  if (force) toast(pullNote);
 }
 function maybeSend() {
   if (state.pair && (state.dirty || !state.lastSent || Date.now() - Date.parse(state.lastSent) > 600000)) trySend(true);
@@ -1045,6 +1061,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 
 loadState();
 render();
+if (!IS_PWA) $("safariHint").hidden = false;
 if (state.pair && !state.fp) derive(state.pair).then(d => { state.fp = d.topic.slice(3, 9); saveState(); setPairStatus(); })
   .catch(() => { pullNote = "versleuteling niet beschikbaar (https nodig?)"; setPairStatus(); });
 setPairStatus();

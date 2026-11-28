@@ -11,10 +11,10 @@ const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
 const REFRESH_MINUTEN = 15;                   // vraag niet vaker dan elk kwartier
 const APP_URL = "https://toshalbir.github.io/astyle/";
-const VERSIE = "L4";
+const VERSIE = "L5";
 
 const fm = FileManager.local();
-const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-lockscreen-cache.json");
+const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-widget-cache.json");   // gedeeld met de grote widget
 
 // ── Hulpfuncties ─────────────────────────────────────────────
 
@@ -114,6 +114,11 @@ function readCache() {
 function writeCache(obj) {
   try { fm.writeString(cachePath, JSON.stringify(obj)); } catch (error) {}
 }
+// Beide widgets delen één cache. Overschrijf hem niet met oudere gegevens.
+function schrijfCache(obj) {
+  if (oud && typeof oud.at === "number" && (Number(obj.at) || 0) < oud.at) return;
+  writeCache(obj);
+}
 
 // Nachtdienst: eind vóór start betekent doorlopend naar de volgende dag.
 function tijdenVoor(rec, key) {
@@ -197,12 +202,25 @@ if (metStart.length && (!wissing || metStart[0].tijd > wissing.tijd)) {
   data = bronnen[0].d;
 }
 
+// Jaartotaal van de pc meenemen in de gedeelde cache (de grote widget gebruikt het).
+const pcBerichten = berichten
+  .filter(function (b) {
+    return b.d && b.d.source === "pc" && b.d.dag === vandaag &&
+      typeof b.d.yearMin === "number" && isFinite(b.d.yearMin);
+  })
+  .sort(function (a, b) { return b.tijd - a.tijd; });
+const pcYearMin = pcBerichten.length ? pcBerichten[0].d.yearMin :
+  (oud && oud.date === vandaag && typeof oud.pcYearMin === "number" ? oud.pcYearMin : null);
+
 info.cached = !!cacheBron && data === cacheBron.d;
 
 if (data) {
   info.start = startUit(data);
   info.eind = eindUit(data);
   info.tarief = Number(data.rate) > 0 ? Number(data.rate) : UURLOON_FALLBACK;
+  info.records = (data.records && typeof data.records === "object") ? data.records : null;
+  info.yearMin = pcYearMin !== null ? pcYearMin :
+    ((typeof data.yearMin === "number" && isFinite(data.yearMin)) ? data.yearMin : null);
 
   if (info.start) {
     info.minuten = minutenOpVandaag(
@@ -214,11 +232,13 @@ if (data) {
     info.toekomst = false;
   }
 
-  writeCache({
+  schrijfCache({
     date: vandaag,
     start: info.start ? hhmm(info.start.h, info.start.m) : "",
     end: info.eind ? hhmm(info.eind.h, info.eind.m) : "",
-    rate: info.tarief,
+    rate: info.tarief, records: info.records, yearMin: info.yearMin,
+    pcYearMin: pcBerichten.length ? pcYearMin :
+      (oud && typeof oud.pcYearMin === "number" ? oud.pcYearMin : null),
     at: Number(data.at) || 0,
     clear: data.clear === true
   });
@@ -288,7 +308,8 @@ async function bouwWidget() {
   widget.refreshAfterDate = new Date(
     Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
   );
-  widget.url = APP_URL;
+  // Geen widget.url: tikken op de widget opende anders een losse Safari-pagina
+  // met oude gegevens in plaats van de app op je home screen.
   widget.backgroundColor = Color.white();
   widget.addAccessoryWidgetBackground = false;
   widget.setPadding(0, 0, 0, 0);
