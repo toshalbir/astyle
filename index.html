@@ -167,6 +167,10 @@ const DAY_NAMES = ["Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterda
 // topic of naar de pc sturen, anders overschrijft hij de actuele app-gegevens.
 const IS_PWA = navigator.standalone === true ||
   !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+// Widget-tikken openen een gewone https-link. Op iOS 26+ sturen we vanuit die
+// Safari-pagina door naar de web-app die op het startscherm van de telefoon staat.
+const WEBAPP_OPEN_URL = "webapp://toshalbir.github.io/astyle/";
+const FROM_WIDGET = new URLSearchParams(location.search).get("fromWidget") === "1";
 
 /* ---------- opslag ---------- */
 let state = { records: {}, deleted: {}, rate: 13, lastExport: null, deposits: {}, corrections: {} };
@@ -1018,9 +1022,32 @@ function toast(t, label, fn, ms) {
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
+// Komt iemand van een widget? Dan is https de route die altijd werkt. Op iOS 26+
+// proberen we daarna de geïnstalleerde web-app te openen. De handmatige link
+// blijft zichtbaar als die poging niets doet. IS_PWA houdt deze Safari-pagina
+// ondertussen stil: geen publicatie naar de widget en geen verstuur naar de pc.
+function openFromWidget() {
+  if (IS_PWA || !FROM_WIDGET) return;
+  const hint = $("safariHint");
+  hint.hidden = false;
+  const link = document.createElement("a");
+  link.href = WEBAPP_OPEN_URL;
+  link.textContent = "Open de astyle-app";
+  hint.append(" ", link);
+  const ua = navigator.userAgent.match(/OS (\d+)[._](\d+)/);
+  const ios = ua ? Number(ua[1]) : 0;
+  if (ios < 26) return;                       // webapp:// werkt alleen op iOS 26+
+  let laatst = 0;
+  try { laatst = Number(sessionStorage.getItem("werkurenWidgetHandoff") || 0); } catch (e) {}
+  if (Date.now() - laatst < 5000) return;     // geen lus als de overstap niet lukt
+  try { sessionStorage.setItem("werkurenWidgetHandoff", String(Date.now())); } catch (e) {}
+  try { location.href = WEBAPP_OPEN_URL; } catch (e) { /* link blijft bruikbaar */ }
+}
+
 loadState();
 render();
 if (!IS_PWA) $("safariHint").hidden = false;
+openFromWidget();
 if (state.pair && !state.fp) derive(state.pair).then(d => { state.fp = d.topic.slice(3, 9); saveState(); setPairStatus(); })
   .catch(() => { pullNote = "versleuteling niet beschikbaar (https nodig?)"; setPairStatus(); });
 setPairStatus();

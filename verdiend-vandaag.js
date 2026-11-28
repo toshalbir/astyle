@@ -7,11 +7,11 @@ const TOPIC = "wu-widget-4e91c7a2b8d60f35";   // vaste topic, gelijk in app, pc 
 const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
 const REFRESH_MINUTEN = 15;                  // iOS beslist uiteindelijk; rustiger voor je budget
-const VERSIE = "14";                         // staat in de voetregel van de widget
+const VERSIE = "15";                         // staat in de voetregel van de widget
 const APP_URL = "https://toshalbir.github.io/astyle/";
-// iOS 26+: webapp:// opent de geïnstalleerde web-app in plaats van Safari/Scriptable.
-// Gebruik exact dezelfde URL als bij ‘Voeg toe aan startscherm’ (incl. schuine streep).
-const OPEN_URL = "webapp://" + APP_URL.replace(/^https?:\/\//, "");
+// Een gewone https-link werkt altijd vanuit een Scriptable-widget. De pagina
+// zelf stuurt op iOS 26+ door naar de geïnstalleerde web-app (fromWidget=1).
+const OPEN_URL = APP_URL + "?fromWidget=1";
 
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-widget-cache.json");
@@ -360,8 +360,8 @@ async function bouwWidget() {
   widget.refreshAfterDate = new Date(
     Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
   );
-  // Tikken opent de geïnstalleerde astyle-web-app (iOS 26+), niet Scriptable
-  // en geen losse Safari-pagina met een eigen, oude opslag.
+  // Tikken opent de astyle-app via https; de pagina stuurt zelf door naar de
+  // geïnstalleerde web-app en gebruikt geen oude Safari-gegevens.
 
   const kop = widget.addText(info.oud ? "VERDIEND · VERSE APP NODIG" : "VERDIEND");
   kop.font = Font.mediumSystemFont(13);
