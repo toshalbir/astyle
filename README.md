@@ -16,7 +16,7 @@ Lees dit eerst als je later terugkomt:
 - **Widget:** Scriptable `Verdiend vandaag`, versie **v17**, grote widget. Script staat op GitHub (`verdiend-vandaag.js`); voetregel eindigt op `v17`. Vraagt op de kwartgrenzen opnieuw data op; iOS bepaalt het echte refreshmoment. De live teller loopt ondertussen gewoon door.
 - **Lockscreen-widget:** `scriptable/verdiend-lockscreen.js` (versie **L10**) — alléén het bedrag van vandaag, groot op een witte achtergrond met donkere letters. Automatisch passend bij de gekozen lockscreen-maat. Vraagt hoogstens elk kwartier opnieuw op.
 - **iOS-app:** `index.html` op GitHub Pages, commits `b1c939d` + `4bd024a` + `c0ba702` + `bb7c21c` + `7054804` + `fa9a8c9` + `6c0ca97` + `2af21f4` + widget-code `5d813d8` + `1392e39` (laatste reparatieronde; ook `sw.js`, `manifest.webmanifest`, `app.py` en beide widgets). Service worker is *network-first*, dus heropenen van de app haalt de nieuwe versie op. Bevat: geen dubbele widget-posts, pc-verwijderingen en -wijzigingen komen door, invoer blijft bewaard bij weggaan/tariefwissel, betere validatie, een leeg beginuur dat echt wist (met `clear` naar de widget), direct pc-herstel via de koppelcode en geen verouderde Safari-kopie die het widget-topic overschrijft. Het privé-widget-topic is verwijderd. Nieuw in `1392e39`: nachtregels gelijk met de widgets, strenge datumvalidatie, editor beschermen tijdens pc-ophalen, toastwachtrij, geen ntfy-caching in de service worker en snapshots ouder dan 24 uur worden geweigerd.
-- **Apple Watch:** Complica-brug toegevoegd in `63d27b2` + `4766bde`, verfijnd in `a5763af`; gratis variant toegevoegd in de laatste Watch-commit. `complicatie.json` en `complicatie-gratis.json` worden elke 15 minuten ververst uit het publieke widget-topic. Gebruik voor de **gratis** Complica-laag de URL `https://raw.githubusercontent.com/toshalbir/astyle/main/complicatie-gratis.json` (zonder `refs/heads`; dat pad leverde een oude kopie op).
+- **Apple Watch:** Complica-brug toegevoegd in `63d27b2` + `4766bde`, verfijnd in `a5763af`; gratis variant toegevoegd en daarna verrijkt met de basisvelden die Complica nodig heeft. `complicatie.json` en `complicatie-gratis.json` worden elke 15 minuten ververst uit het publieke widget-topic. Gebruik voor de **gratis** Complica-laag de URL `https://raw.githubusercontent.com/toshalbir/astyle/main/complicatie-gratis.json` (zonder `refs/heads`; dat pad leverde een oude kopie op).
 - **Windows-app:** geïnstalleerd in `C:\Users\toshk\Bouw\A-style uren\`, titel **versie 2026-11-28 volledige fix**. Bevat: zondagregel, weektotaal, widget-jaartotaal, versleutelde snapshot-zender pc → iPhone (alle pc-dagen) en een **datum in de herstelbestandnaam** (`werkuren-pc-snapshot-JJJJ-MM-DD.json`). Backup van de vorige exe: `C:\Users\toshk\Bouw\A-style uren backup-voor-alles-fix-2026-11-28\`. Nieuw in `1392e39`: per-record `updated` (pc zet telefoonwijzigingen niet meer terug), atomische writes, geen modale dialogen bij automatische sync, het widget-topic hoogstens één keer per half uur en de snapshot wordt bij elke wijziging geschreven.
 - **Koppeling:** de 24-teken koppelcode en het controlegetal staan in `C:\Users\toshk\AppData\Local\WerkurenKlanten\instellingen.json` (en in de Windows-app onder **Koppelcode**).
 - **Aandachtspunten:** ntfy bewaart berichten ~12 uur — houd de Windows-app af en toe open. De iPhone verstuurt pas na ~4 seconden. De telefoon bewaart zelf maar ~28 dagen; het jaartotaal komt daarom van de pc. Tikken op een widget is niet betrouwbaar: iOS opent soms de agenda. Gebruik het appicoon om de app te openen. `widget.url` is uit de scripts verwijderd; eerdere stappen voor **Bij interactie ▸ Open URL** zijn niet nodig voor de urenregistratie.
@@ -130,7 +130,7 @@ De tik opent dan even Shortcuts, dat daarna de geïnstalleerde web-app start. Er
 | `scriptable/verdiend-vandaag.js` | De grote widget |
 | `complicatie.py` (lokaal in `complica/`) | Leest het publieke topic en berekent € vandaag |
 | `complicatie.json` (lokaal in `complica/`) | Volledige JSON voor Complica Pro |
-| `complicatie-gratis.json` (lokaal in `complica/`) | Gratis JSON: alleen `text`, `value` en `status` |
+| `complicatie-gratis.json` (lokaal in `complica/`) | Gratis JSON: basisvelden `text`, `value`, `unit`, `label`, `status` |
 | `.github/workflows/complicatie.yml` (lokaal `complica/workflow.yml`) | Verversing elke 15 minuten + handmatige run |
 | `voorbeeld-ntfy-bericht.json` | Voorbeeld van de verstuurde data |
 | `win-app-source/app.py` | Bron van de Windows-app, met aparte zondagregel |
@@ -196,38 +196,41 @@ Je hoeft geen watchOS-app te bouwen. Een GitHub Action leest het publieke widget
 https://raw.githubusercontent.com/toshalbir/astyle/main/complicatie-gratis.json
 ```
 
-Deze variant bevat alléén velden die Complica gratis gebruikt: `text`, `value` en `status`. Geen `unit`, `min/max`, `label`, `icoon` of `kleur` — dat zijn Pro-functies en gaven op de complicatie **“Pro required”**. Gebruik de URL zonder `refs/heads/`; dat pad leverde een verouderde kopie op.
+Deze variant bevat de basisvelden die Complica nodig heeft om iets te tonen: `text`, `value`, `unit`, `label` en `status`. Zonder `unit`/`label` vulde Complica zijn placeholder-streepjes in. Weggelaten zijn `min`/`max` (gauge), `color`, `icon`, `imageUrl`, `minutes` en `rate` — dat zijn de velden die in de app als Pro worden gemarkeerd. Gebruik de URL zonder `refs/heads/`; dat pad leverde een verouderde kopie op.
 
 ```json
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag (gratis)",
-  "updatedAt": "2026-11-28T20:12:13Z",
+  "updatedAt": "2026-11-28T20:24:44Z",
   "text": "€ 84,50",
   "value": 84.5,
+  "unit": "€",
+  "label": "Vandaag",
   "status": "ok"
 }
 ```
 
-Wie Complica Pro heeft, kan in plaats daarvan `https://raw.githubusercontent.com/toshalbir/astyle/main/complicatie.json` gebruiken. Die volledige variant bevat ook `unit`, `label`, `color`, `icon`, `min`, `max`, `minutes` en `rate`.
+Wie Complica Pro heeft, kan in plaats daarvan `https://raw.githubusercontent.com/toshalbir/astyle/main/complicatie.json` gebruiken. Die volledige variant bevat ook `color`, `icon`, `min`, `max`, `minutes` en `rate`.
 
 ### Instellen op de Watch
 
 1. Installeer **Complica** op je iPhone en open de app.
-2. Voeg een **JSON-bron** toe en plak de **gratis** URL hierboven. Gebruik **Test**/verbinding controleren; je moet `schemaVersion: 3`, `value: 84.5` en `text: € 84,50` zien.
-3. Maak een preset die alléén `text` (of `value`) gebruikt. Laat **Unit**, **Min/Max**, **Gauge**, **Icon** en **Color** leeg.
+2. Voeg een **JSON-bron** toe en plak de **gratis** URL hierboven. Gebruik **Test**/verbinding controleren; je moet `schemaVersion: 3`, `value: 84.5`, `text: € 84,50`, `unit: €` en `label: Vandaag` zien.
+3. Maak in de preset deze koppelingen: **Title/Text → `text`**, **Value → `value`**, **Unit → `unit`**, **Label → `label`**. Laat **Gauge**, **Min/Max**, **Icon** en **Color** leeg.
 4. Kies op de watch face alléén een **Circular**- of **Rectangular**-slot. Zie je “Pro required”, verwijder de Complica-complicatie en voeg hem opnieuw toe in een gratis slot — geen Inline, Corner of Gauge.
-5. Gratis: maximaal 1 JSON-bron, 2 presets en 15 minuten verversing; watchOS bepaalt het exacte moment. Pro is een eenmalige aankoop en voegt 5 minuten, inline/corner, labels/kleuren/gauge en HTTP-headers toe — voor dit bedrag niet nodig.
+5. Zie je streepjes, controleer dan stap 3: meestal wijst de preset nog naar oude sleutels. Verwijder de preset en maak hem opnieuw met de koppelingen hierboven.
+6. Gratis: maximaal 1 JSON-bron, 2 presets en 15 minuten verversing; watchOS bepaalt het exacte moment. Pro is een eenmalige aankoop en voegt 5 minuten, inline/corner, gauge-bereik en HTTP-headers toe — voor dit bedrag niet nodig.
 
 ### Hoe het achter de schermen werkt
 
 - `.github/workflows/complicatie.yml` draait elke 15 minuten én kan handmatig via `https://github.com/toshalbir/astyle/actions/workflows/complicatie.yml` ▸ **Run workflow**.
 - `complicatie.py` leest de laatste 500 regels van `https://ntfy.sh/wu-widget-4e91c7a2b8d60f35/json?poll=1&since=all`, gebruikt alléén geldige telefoonberichten van vandaag, telt een nachtdienst van gisteren na middernacht mee en rekent afgerond op 5 minuten met het tarief uit het bericht.
 - pc-berichten (`source: "pc"`) worden genegeerd; klanten, aankopen en koppelcode komen niet in de JSON terecht.
-- `complicatie.py` schrijft zowel `complicatie.json` (volledig) als `complicatie-gratis.json` (alleen `text`, `value`, `status`).
+- `complicatie.py` schrijft zowel `complicatie.json` (volledig) als `complicatie-gratis.json` (basisvelden `text`, `value`, `unit`, `label`, `status`; geen gauge/kleur/icoon).
 - Blijft het bedrag gelijk, dan behoudt het script de oude `updatedAt` van beide bestanden en maakt de workflow **geen** nieuwe commit. Het bedrag zelf verandert dus alleen bij echte wijzigingen.
 
-**Getest (28 nov 2026):** zeven rekenregels (nieuwste bericht, bewuste wissing, leeg beginuur, nachtdienst, combinatie vandaag + nachtdienst, pc-bericht negeren, Nederlandse euro-opmaak) slaagden. Ook is gecontroleerd dat de gratis JSON geen Pro-velden bevat en dat beide bestanden bij een gelijk bedrag ongewijzigd blijven. De handmatige Action-runs slaagden; een run met hetzelfde bedrag maakte geen nieuwe commit.
+**Getest (28 nov 2026):** zeven rekenregels (nieuwste bericht, bewuste wissing, leeg beginuur, nachtdienst, combinatie vandaag + nachtdienst, pc-bericht negeren, Nederlandse euro-opmaak) slaagden. Ook is gecontroleerd dat de gratis JSON de basisvelden bevat, geen gauge/kleur/icoon heeft en bij een gelijk bedrag ongewijzigd blijft. De handmatige Action-runs slaagden; een run met hetzelfde bedrag maakte geen nieuwe commit.
 
 ## Waarom het beginuur soms leek te ontbreken (25 nov 2026)
 

@@ -296,14 +296,18 @@ def main():
         "rate": tarief,
     }
 
-    # Gratis variant: alleen velden die het gratis abonnement gebruikt.
-    # Geen unit/min/max/gauge/kleur/icoon, want dat zijn Pro-functies.
+    # Gratis variant: basisvelden die Complica ook in de gratis laag gebruikt.
+    # unit en label zijn gewone JSON-velden; zonder die velden toont Complica
+    # streepjes. Weggelaten: min/max (gauge), color, icon en imageUrl — dat
+    # zijn de instellingen die in de app als Pro worden gemarkeerd.
     gratis = {
         "schemaVersion": 3,
         "source": "Astyle uren — vandaag (gratis)",
         "updatedAt": bijgewerkt,
         "text": tekst,
         "value": bedrag,
+        "unit": "€",
+        "label": "Vandaag",
         "status": status,
     }
 
