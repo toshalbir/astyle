@@ -50,6 +50,7 @@ class NederlandseTijd(dt.tzinfo):
 
 TIJDZONE = NederlandseTijd()
 BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complicatie.json")
+GRATIS_BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complicatie-gratis.json")
 DAG_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 AFROND_MINUTEN = 5
 
@@ -252,18 +253,40 @@ def euro_tekst(bedrag):
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def schrijf_json(pad, data):
+    """Schrijf data, maar behoud updatedAt als verder niets veranderd is."""
+    vorige = None
+    try:
+        with open(pad, "r", encoding="utf-8") as f:
+            vorige = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if isinstance(vorige, dict):
+        sleutels = [k for k in data if k != "updatedAt"]
+        if all(vorige.get(k) == data[k] for k in sleutels):
+            data["updatedAt"] = vorige.get("updatedAt", data["updatedAt"])
+    with open(pad, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return data
+
+
 def main():
     nu = dt.datetime.now(TIJDZONE)
     bedrag, minuten, tarief, heeft_data = bereken(nu)
     bijgewerkt = nu.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    tekst = "€ " + euro_tekst(bedrag) if heeft_data or bedrag else "—"
+    status = "ok" if heeft_data or bedrag else "geen beginuur"
+
+    # Volledige variant, voor wie Complica Pro heeft.
     uitvoer = {
         "schemaVersion": 3,
         "source": "Astyle uren — vandaag",
         "updatedAt": bijgewerkt,
-        "text": "€ " + euro_tekst(bedrag) if heeft_data or bedrag else "—",
+        "text": tekst,
         "value": bedrag,
         "unit": "€",
-        "status": "ok" if heeft_data or bedrag else "geen beginuur",
+        "status": status,
         "label": "Vandaag",
         "icon": "eurosign",
         "color": "#1D4ED8",
@@ -273,22 +296,19 @@ def main():
         "rate": tarief,
     }
 
-    # Alleen een commit als er écht iets veranderd is. updatedAt mag niet
-    # elke kwartier een nutteloze commit veroorzaken.
-    vorige = None
-    try:
-        with open(BESTAND, "r", encoding="utf-8") as f:
-            vorige = json.load(f)
-    except (OSError, ValueError):
-        pass
-    if isinstance(vorige, dict):
-        sleutels = [k for k in uitvoer if k != "updatedAt"]
-        if all(vorige.get(k) == uitvoer[k] for k in sleutels):
-            uitvoer["updatedAt"] = vorige.get("updatedAt", bijgewerkt)
+    # Gratis variant: alleen velden die het gratis abonnement gebruikt.
+    # Geen unit/min/max/gauge/kleur/icoon, want dat zijn Pro-functies.
+    gratis = {
+        "schemaVersion": 3,
+        "source": "Astyle uren — vandaag (gratis)",
+        "updatedAt": bijgewerkt,
+        "text": tekst,
+        "value": bedrag,
+        "status": status,
+    }
 
-    with open(BESTAND, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(uitvoer, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    schrijf_json(BESTAND, uitvoer)
+    schrijf_json(GRATIS_BESTAND, gratis)
     print(json.dumps(uitvoer, ensure_ascii=False))
 
 
