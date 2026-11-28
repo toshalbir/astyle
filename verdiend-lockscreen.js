@@ -10,7 +10,7 @@ const REFRESH_MINUTEN = 15;                   // vraag niet vaker dan elk kwarti
 // De tik-actie staat in de widget-instelling: Bij interactie ▸ Open URL ▸
 // webapp://toshalbir.github.io/astyle/ . Geen widget.url in dit script: die
 // overruled de instelling en laat iOS terugvallen op Scriptable.
-const VERSIE = "L9";
+const VERSIE = "L10";
 
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-widget-cache.json");   // gedeeld met de grote widget
@@ -204,7 +204,10 @@ if (metStart.length && (!wissing || metStart[0].tijd > wissing.tijd)) {
 // Jaartotaal van de pc meenemen in de gedeelde cache (de grote widget gebruikt het).
 const pcBerichten = berichten
   .filter(function (b) {
-    return b.d && b.d.source === "pc" && b.d.dag === vandaag &&
+    // Op versheid (d.at) filteren, niet op b.d.dag: pc en iPhone kunnen een
+    // andere tijdzone hebben. De 5-minuten toekomst-check blijft in haalBerichten().
+    return b.d && b.d.source === "pc" &&
+      Date.now() - b.tijd <= 12 * 60 * 60 * 1000 &&
       typeof b.d.yearMin === "number" && isFinite(b.d.yearMin);
   })
   .sort(function (a, b) { return b.tijd - a.tijd; });

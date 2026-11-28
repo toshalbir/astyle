@@ -7,7 +7,7 @@ const TOPIC = "wu-widget-4e91c7a2b8d60f35";   // vaste topic, gelijk in app, pc 
 const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
 const REFRESH_MINUTEN = 15;                  // iOS beslist uiteindelijk; rustiger voor je budget
-const VERSIE = "16";                         // staat in de voetregel van de widget
+const VERSIE = "17";                         // staat in de voetregel van de widget
 // De tik-actie staat in de widget-instelling: Bij interactie ▸ Open URL ▸
 // webapp://toshalbir.github.io/astyle/ . Geen widget.url in dit script: die
 // overruled de instelling en laat iOS terugvallen op Scriptable.
@@ -219,7 +219,11 @@ if (metStart.length && (!wissing || metStart[0].tijd > wissing.tijd)) {
 // urenbericht van vandaag wordt gezien.
 const pcBerichten = berichten
   .filter(function (b) {
-    return b.d && b.d.source === "pc" && b.d.dag === vandaag &&
+    // Versheid van het bericht (d.at) telt, niet de pc-datum: tijdzoneverschil
+    // mag het hele jaartotaal niet verwerpen. haalBerichten() hanteert al de
+    // 5-minuten toekomst-check.
+    return b.d && b.d.source === "pc" &&
+      Date.now() - b.tijd <= 12 * 60 * 60 * 1000 &&
       typeof b.d.yearMin === "number" && isFinite(b.d.yearMin);
   })
   .sort(function (a, b) { return b.tijd - a.tijd; });
@@ -333,7 +337,7 @@ if (!info.fout) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
     const m = minutenVoor(recs[k], k, nu, vandaag);
     if (k >= weekKey && k <= vandaag) weekMin += m;
-    if (k.slice(0, 7) === maandPrefix) maandMin += m;
+    if (k.slice(0, 7) === maandPrefix && k <= vandaag) maandMin += m;   // geen toekomstige datums
   });
 
   info.euroVandaag = (info.minuten / 60) * info.tarief;
