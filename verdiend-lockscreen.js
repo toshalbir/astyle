@@ -8,7 +8,10 @@ const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
 const REFRESH_MINUTEN = 15;                   // vraag niet vaker dan elk kwartier
 const APP_URL = "https://toshalbir.github.io/astyle/";
-const VERSIE = "L6";
+// iOS 26+: webapp:// opent de geïnstalleerde web-app in plaats van Safari/Scriptable.
+// Gebruik exact dezelfde URL als bij ‘Voeg toe aan startscherm’ (incl. schuine streep).
+const OPEN_URL = "webapp://" + APP_URL.replace(/^https?:\/\//, "");
+const VERSIE = "L7";
 
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-widget-cache.json");   // gedeeld met de grote widget
@@ -301,12 +304,13 @@ async function bouwWidget() {
   const familie = config.widgetFamily || "accessoryRectangular";
 
   const widget = new ListWidget();
+  widget.url = OPEN_URL;
   // Volgende kwartgrens: geen onnodige refreshes, maar wel regelmatig actueel.
   widget.refreshAfterDate = new Date(
     Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
   );
-  // Geen widget.url: tikken op de widget opende anders een losse Safari-pagina
-  // met oude gegevens in plaats van de app op je home screen.
+  // Tikken opent de geïnstalleerde astyle-web-app (iOS 26+), niet Scriptable
+  // en geen losse Safari-pagina met een eigen, oude opslag.
   widget.backgroundColor = Color.white();
   widget.addAccessoryWidgetBackground = false;
   widget.setPadding(0, 0, 0, 0);
