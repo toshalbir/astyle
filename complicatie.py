@@ -272,6 +272,20 @@ def main():
         "minutes": minuten,
         "rate": tarief,
     }
+
+    # Alleen een commit als er écht iets veranderd is. updatedAt mag niet
+    # elke kwartier een nutteloze commit veroorzaken.
+    vorige = None
+    try:
+        with open(BESTAND, "r", encoding="utf-8") as f:
+            vorige = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if isinstance(vorige, dict):
+        sleutels = [k for k in uitvoer if k != "updatedAt"]
+        if all(vorige.get(k) == uitvoer[k] for k in sleutels):
+            uitvoer["updatedAt"] = vorige.get("updatedAt", bijgewerkt)
+
     with open(BESTAND, "w", encoding="utf-8", newline="\n") as f:
         json.dump(uitvoer, f, ensure_ascii=False, indent=2)
         f.write("\n")
