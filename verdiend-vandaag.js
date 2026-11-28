@@ -7,11 +7,10 @@ const TOPIC = "wu-widget-4e91c7a2b8d60f35";   // vaste topic, gelijk in app, pc 
 const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
 const REFRESH_MINUTEN = 15;                  // iOS beslist uiteindelijk; rustiger voor je budget
-const VERSIE = "15";                         // staat in de voetregel van de widget
-const APP_URL = "https://toshalbir.github.io/astyle/";
-// Een gewone https-link werkt altijd vanuit een Scriptable-widget. De pagina
-// zelf stuurt op iOS 26+ door naar de geïnstalleerde web-app (fromWidget=1).
-const OPEN_URL = APP_URL + "?fromWidget=1";
+const VERSIE = "16";                         // staat in de voetregel van de widget
+// De tik-actie staat in de widget-instelling: Bij interactie ▸ Open URL ▸
+// webapp://toshalbir.github.io/astyle/ . Geen widget.url in dit script: die
+// overruled de instelling en laat iOS terugvallen op Scriptable.
 
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-widget-cache.json");
@@ -354,14 +353,12 @@ async function bouwWidget() {
   const WAARSCHUWING = new Color("#B45309");
 
   const widget = new ListWidget();
-  widget.url = OPEN_URL;
   widget.backgroundColor = WIT;
   widget.setPadding(16, 18, 14, 18);
   widget.refreshAfterDate = new Date(
     Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
   );
-  // Tikken opent de astyle-app via https; de pagina stuurt zelf door naar de
-  // geïnstalleerde web-app en gebruikt geen oude Safari-gegevens.
+  // Tikken opent de geïnstalleerde web-app via de widget-instelling Open URL.
 
   const kop = widget.addText(info.oud ? "VERDIEND · VERSE APP NODIG" : "VERDIEND");
   kop.font = Font.mediumSystemFont(13);
