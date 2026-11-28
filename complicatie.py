@@ -51,6 +51,7 @@ class NederlandseTijd(dt.tzinfo):
 TIJDZONE = NederlandseTijd()
 BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complicatie.json")
 GRATIS_BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complicatie-gratis.json")
+WIT_BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complicatie-wit.json")
 DAG_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 AFROND_MINUTEN = 5
 
@@ -311,8 +312,15 @@ def main():
         "status": status,
     }
 
+    # Optionele witte variant: gelijk aan de gratis JSON, maar met een
+    # kleurveld. Kleur kan in Complica een Pro-functie zijn; daarom apart.
+    wit = dict(gratis)
+    wit["source"] = "Astyle uren — vandaag (wit)"
+    wit["color"] = "#FFFFFF"
+
     schrijf_json(BESTAND, uitvoer)
     schrijf_json(GRATIS_BESTAND, gratis)
+    schrijf_json(WIT_BESTAND, wit)
     print(json.dumps(uitvoer, ensure_ascii=False))
 
 
