@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Maak complicatie.json voor Complica: het bedrag van vandaag uit het publieke widget-topic.
+
+De rekenregels zijn dezelfde als in de Scriptable-widgets: beginuur uit het
+nieuwste geldige bericht van vandaag, nachtdienst van gisteren telt na
+middernacht mee, en een leeg einduur loopt tot nu. Alleen de publieke velden
+(datum, tijden, tarief) worden gebruikt — geen klanten of aankopen.
+"""
+
+import datetime as dt
+import json
+import os
+import re
+import urllib.request
+
+TOPIC = "wu-widget-4e91c7a2b8d60f35"
+NTFY = "https://ntfy.sh/" + TOPIC + "/json?poll=1&since=all"
+UURLOON_FALLBACK = 13.0
+
+
+class NederlandseTijd(dt.tzinfo):
+    """CET/CEST zonder externe tijdzone-database (werkt ook op Windows)."""
+
+    @staticmethod
+    def _laatste_zondag(jaar, maand):
+        if maand == 12:
+            laatste = dt.date(jaar, 12, 31)
+        else:
+            laatste = dt.date(jaar, maand + 1, 1) - dt.timedelta(days=1)
+        return laatste - dt.timedelta(days=(laatste.weekday() + 1) % 7)
+
+    @classmethod
+    def _zomer(cls, d):
+        if d is None:
+            return False
+        utc = d.replace(tzinfo=None) - dt.timedelta(hours=1)
+        begin = dt.datetime(utc.year, 3, cls._laatste_zondag(utc.year, 3).day, 1, 0)
+        eind = dt.datetime(utc.year, 10, cls._laatste_zondag(utc.year, 10).day, 1, 0)
+        return begin <= utc < eind
+
+    def utcoffset(self, d):
+        return dt.timedelta(hours=2 if self._zomer(d) else 1)
+
+    def dst(self, d):
+        return dt.timedelta(hours=1) if self._zomer(d) else dt.timedelta(0)
+
+    def tzname(self, d):
+        return "CEST" if self._zomer(d) else "CET"
+
+
+TIJDZONE = NederlandseTijd()
+BESTAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "complicatie.json")
+DAG_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+AFROND_MINUTEN = 5
+
+
+def dag_sleutel(d):
+    return d.strftime("%Y-%m-%d")
+
+
+def parse_tijd(waarde):
+    """'8', '08:00' en '08.15' zijn allemaal geldig, net als in de app."""
+    s = str(waarde or "").strip()
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d{1,2})", s)
+    if m:
+        u = int(m.group(1))
+        return (u, 0) if u <= 23 else None
+    m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", s)
+    if m:
+        u, mi = int(m.group(1)), int(m.group(2))
+        return (u, mi) if u <= 23 and mi <= 59 else None
+    return None
+
+
+def fmt_tijd(t):
+    return "%02d:%02d" % t
+
+
+def start_uit(d, sleutel):
+    t = parse_tijd(d.get("start"))
+    if t:
+        return t
+    rec = (d.get("records") or {}).get(sleutel)
+    return parse_tijd(rec.get("start")) if isinstance(rec, dict) else None
+
+
+def eind_uit(d, sleutel):
+    t = parse_tijd(d.get("end"))
+    if t:
+        return t
+    rec = (d.get("records") or {}).get(sleutel)
+    return parse_tijd(rec.get("end")) if isinstance(rec, dict) else None
+
+
+def tijden_voor(rec, sleutel):
+    """Absolute start- en eindtijd; een eind vóór de start is nachtdienst."""
+    if not isinstance(rec, dict) or not DAG_RE.match(str(sleutel)):
+        return None
+    s = parse_tijd(rec.get("start"))
+    if not s:
+        return None
+    try:
+        jaar, maand, dag = (int(x) for x in sleutel.split("-"))
+        start = dt.datetime(jaar, maand, dag, s[0], s[1], tzinfo=TIJDZONE)
+    except ValueError:
+        return None
+    e = parse_tijd(rec.get("end"))
+    eind = None
+    if e:
+        try:
+            eind = dt.datetime(jaar, maand, dag, e[0], e[1], tzinfo=TIJDZONE)
+        except ValueError:
+            eind = None
+        if eind and eind <= start:
+            eind += dt.timedelta(days=1)
+    return start, eind
+
+
+def minuten_op_vandaag(rec, sleutel, nu):
+    t = tijden_voor(rec, sleutel)
+    if not t:
+        return 0.0
+    start, eind = t
+    dag_start = dt.datetime(nu.year, nu.month, nu.day, tzinfo=TIJDZONE)
+    a = max(start, dag_start)
+    b = min(eind or nu, nu)
+    return max(0.0, (b - a).total_seconds() / 60.0)
+
+
+def nacht_overdracht(rec, sleutel, nu):
+    """Alleen een échte nachtdienst (eind vóór begin) loopt door naar vandaag."""
+    if not isinstance(rec, dict):
+        return 0.0
+    s, e = parse_tijd(rec.get("start")), parse_tijd(rec.get("end"))
+    if not s or not e or (e[0] * 60 + e[1]) > (s[0] * 60 + s[1]):
+        return 0.0
+    t = tijden_voor(rec, sleutel)
+    if not t or not t[1]:
+        return 0.0
+    dag_start = dt.datetime(nu.year, nu.month, nu.day, tzinfo=TIJDZONE)
+    a, b = max(t[0], dag_start), min(t[1], nu)
+    return max(0.0, (b - a).total_seconds() / 60.0)
+
+
+def haal_berichten(nu):
+    verzoek = urllib.request.Request(
+        NTFY,
+        headers={"User-Agent": "astyle-complicatie/1.0", "Cache-Control": "no-cache"},
+    )
+    with urllib.request.urlopen(verzoek, timeout=20) as antwoord:
+        tekst = antwoord.read().decode("utf-8", "replace")
+
+    uit, nu_ms = [], nu.timestamp() * 1000
+    for regel in tekst.splitlines()[-500:]:
+        if not regel.strip():
+            continue
+        try:
+            ev = json.loads(regel)
+            if ev.get("event") != "message":
+                continue
+            d = json.loads(ev.get("message", ""))
+            if not isinstance(d, dict):
+                continue
+            at = float(d.get("at") or 0)
+            if at < 1e12:  # older bericht met seconden in plaats van milliseconden
+                at = float(ev.get("time") or 0) * 1000
+            if not at or at > nu_ms + 5 * 60 * 1000:
+                continue
+            if d.get("date") and not DAG_RE.match(str(d["date"])):
+                continue
+            if d.get("rate") is not None:
+                rate = float(d["rate"])
+                if not (0 < rate <= 1000):
+                    continue
+            uit.append({"d": d, "tijd": at})
+        except (ValueError, TypeError, KeyError):
+            continue
+    return uit
+
+
+def nieuwste(berichten):
+    return sorted(berichten, key=lambda b: b["tijd"], reverse=True)
+
+
+def bereken(nu):
+    vandaag, gisteren = dag_sleutel(nu), dag_sleutel(nu - dt.timedelta(days=1))
+    berichten = haal_berichten(nu)
+
+    van_vandaag = nieuwste([b for b in berichten if b["d"].get("date") == vandaag])
+    met_start = [b for b in van_vandaag if start_uit(b["d"], vandaag)]
+    wissing = next((b for b in van_vandaag if b["d"].get("clear") is True), None)
+
+    data = None
+    if met_start and (not wissing or met_start[0]["tijd"] > wissing["tijd"]):
+        data = met_start[0]["d"]
+    elif wissing:
+        data = wissing["d"]
+    elif van_vandaag:
+        data = van_vandaag[0]["d"]
+
+    gister_berichten = nieuwste([
+        b for b in berichten
+        if b["d"].get("date") == gisteren
+        and isinstance(b["d"].get("records"), dict)
+        and nacht_overdracht(b["d"]["records"].get(gisteren), gisteren, nu) > 0
+    ])
+
+    if data is None and not gister_berichten:
+        return 0.0, 0, UURLOON_FALLBACK, False
+
+    recs = dict(data.get("records") or {}) if data else {}
+    tarief = UURLOON_FALLBACK
+    if data:
+        try:
+            kandidaat = float(data.get("rate"))
+            if 0 < kandidaat <= 1000:
+                tarief = kandidaat
+        except (TypeError, ValueError):
+            pass
+    elif gister_berichten:
+        try:
+            kandidaat = float(gister_berichten[0]["d"].get("rate"))
+            if 0 < kandidaat <= 1000:
+                tarief = kandidaat
+        except (TypeError, ValueError):
+            pass
+
+    minuten = 0.0
+    if data and start_uit(data, vandaag):
+        s = start_uit(data, vandaag)
+        e = eind_uit(data, vandaag)
+        recs[vandaag] = {"start": fmt_tijd(s), "end": fmt_tijd(e) if e else ""}
+        minuten += minuten_op_vandaag(recs[vandaag], vandaag, nu)
+    else:
+        recs.pop(vandaag, None)  # bewust leeg beginuur: vandaag niet meetellen
+
+    # Een nachtdienst van gisteren staat in een ouder bericht.
+    for bron in (gister_berichten[:1] if gister_berichten else []):
+        for sleutel, rec in bron["d"]["records"].items():
+            if sleutel not in recs:
+                recs[sleutel] = rec
+    minuten += nacht_overdracht(recs.get(gisteren), gisteren, nu)
+
+    afgerond = int(minuten // AFROND_MINUTEN) * AFROND_MINUTEN
+    return round(afgerond / 60.0 * tarief, 2), afgerond, tarief, bool(data)
+
+
+def euro_tekst(bedrag):
+    s = format(bedrag, ",.2f")
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def main():
+    nu = dt.datetime.now(TIJDZONE)
+    bedrag, minuten, tarief, heeft_data = bereken(nu)
+    bijgewerkt = nu.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    uitvoer = {
+        "schemaVersion": 3,
+        "source": "Astyle uren — vandaag",
+        "updatedAt": bijgewerkt,
+        "text": "€ " + euro_tekst(bedrag) if heeft_data or bedrag else "—",
+        "value": bedrag,
+        "unit": "€",
+        "status": "ok" if heeft_data or bedrag else "geen beginuur",
+        "label": "Vandaag",
+        "icon": "eurosign",
+        "color": "#1D4ED8",
+        "min": 0,
+        "max": 1000,
+        "minutes": minuten,
+        "rate": tarief,
+    }
+    with open(BESTAND, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(uitvoer, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(json.dumps(uitvoer, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
