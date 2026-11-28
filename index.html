@@ -151,15 +151,6 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
   </div>
 <div class="card sync">
-    <h2>Widget-topic</h2>
-    <div class="topic" id="widgetTopic"></div>
-    <div class="btns">
-      <button id="copyTopic">Kopieer topic</button>
-      <button id="newTopic">Nieuw privé-topic</button>
-    </div>
-    <p class="hint">Standaard is dit topic publiek. Maak een privé-topic en plak het in béide Scriptable-widgets als je je werktijden niet publiek wilt maken.</p>
-  </div>
-<div class="card sync">
     <div class="btns" id="pairRow"><input id="pairCode" placeholder="Koppelcode van de pc" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="pairBtn" class="primary">Koppel</button></div>
     <p id="pairStatus" style="margin:6px 0 0"></p>
     <button class="link" id="pcForce" style="display:none">Gewiste pc-dagen terugzetten</button>
@@ -217,11 +208,8 @@ function saveState() {
 
 /* ---------- Uren doorgeven aan de Scriptable-widget ----------
    Alleen datums, begin-/einduren, tarief en het jaartotaal gaan naar
-   een eigen, willekeurig ntfy-topic. Geen klanten, aankopen of koppelcode. */
-const WIDGET_TOPIC_STANDAARD = "wu-widget-4e91c7a2b8d60f35";
-const WIDGET_TOPIC_KEY = "werkuren-widget-topic";
-let widgetTopic = WIDGET_TOPIC_STANDAARD;
-try { widgetTopic = localStorage.getItem(WIDGET_TOPIC_KEY) || WIDGET_TOPIC_STANDAARD; } catch (e) {}
+   het vaste ntfy-topic. Geen klanten, aankopen of koppelcode. */
+const WIDGET_TOPIC = "wu-widget-4e91c7a2b8d60f35";
 const WIDGET_LAST_START_KEY = "werkuren-widget-last-start";
 const WIDGET_LAST_BODY_KEY = "werkuren-widget-last-body";
 let widgetTimer = null, widgetPending = false;
@@ -237,35 +225,6 @@ try {
   widgetLastBody = localStorage.getItem(WIDGET_LAST_BODY_KEY) || "";
 } catch (e) {}
 
-function toonWidgetTopic() {
-  const el = document.getElementById("widgetTopic");
-  if (el) el.textContent = widgetTopic;
-}
-function nieuwWidgetTopic() {
-  const b = new Uint8Array(16); crypto.getRandomValues(b);
-  return "wu-" + Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
-}
-const copyTopicBtn = document.getElementById("copyTopic");
-if (copyTopicBtn) copyTopicBtn.addEventListener("click", async () => {
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(widgetTopic);
-    else {
-      const t = document.createElement("textarea"); t.value = widgetTopic; document.body.appendChild(t);
-      t.select(); document.execCommand("copy"); t.remove();
-    }
-    toast("Widget-topic gekopieerd.");
-  } catch (e) { toast("Kopiëren mislukt; selecteer de tekst handmatig."); }
-});
-const newTopicBtn = document.getElementById("newTopic");
-if (newTopicBtn) newTopicBtn.addEventListener("click", () => {
-  if (!confirm("Nieuw privé-topic? Plak het daarna in béide Scriptable-widgets, anders stoppen de widgets.")) return;
-  widgetTopic = nieuwWidgetTopic();
-  try { localStorage.setItem(WIDGET_TOPIC_KEY, widgetTopic); localStorage.removeItem(WIDGET_LAST_BODY_KEY); } catch (e) {}
-  widgetLastBody = "";
-  toonWidgetTopic(); publishStart();
-  toast("Nieuw privé-topic aangemaakt.");
-});
-toonWidgetTopic();
 /* iOS laat een fetch soms hangen; met een abort timer blijven de wachtrijen niet vastlopen. */
 async function fetchMetTimeout(url, opties, ms) {
   const controller = new AbortController();
@@ -338,11 +297,11 @@ async function publiceerWidgetNu(beacon) {
     try {
       if (beacon && navigator.sendBeacon) {
         // Bij sluiten/achtergronden mag iOS de fetch annuleren; beacon komt wél aan.
-        const ok = navigator.sendBeacon(NTFY + widgetTopic,
+        const ok = navigator.sendBeacon(NTFY + WIDGET_TOPIC,
           new Blob([body], { type: "text/plain;charset=UTF-8" }));
         if (!ok) throw new Error("beacon geweigerd");   // wachtrij vol: niet als bezorgd markeren
       } else {
-        const antwoord = await fetchMetTimeout(NTFY + widgetTopic, {
+        const antwoord = await fetchMetTimeout(NTFY + WIDGET_TOPIC, {
           method: "POST", body: body,
           headers: { "X-Title": "Werkuren widget" },
           keepalive: !!beacon
