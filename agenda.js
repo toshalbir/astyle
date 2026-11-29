@@ -1,7 +1,5 @@
-// ASTYLE UREN - naar de iOS-agenda. Versie 3 - 29 nov 2026.
-// Plak de hele inhoud in een Scriptable-script met de naam: agenda
-// Start via de knop "Zet in agenda" in de astyle-app.
-// Alleen lokale gegevens; niets naar ntfy, GitHub of de pc-koppeling.
+var ASTYLE_AGENDA_VERSION = 4;
+var ASTYLE_AGENDA_DATUM = "29 nov 2026";
 
 var p = args.queryParameters || {};
 var datum = String(p.date || "");
@@ -18,7 +16,7 @@ function trim(s) {
 
 function melding(bericht) {
   var a = new Alert();
-  a.title = "Astyle uren - agenda";
+  a.title = "Astyle uren agenda";
   a.message = bericht;
   a.addAction("OK");
   return a.show();
@@ -31,21 +29,21 @@ function minuten(value) {
   var u = Number(delen[0]);
   var mi = delen.length > 1 ? Number(delen[1]) : 0;
   if (delen.length > 2 || delen[0].length === 0 || (delen.length > 1 && delen[1].length !== 2)) {
-    throw new Error("Ongeldig tijdstip: " + value);
+    throw new Error("Ongeldig tijdstip");
   }
   if (!isFinite(u) || !isFinite(mi) || u < 0 || u > 23 || mi < 0 || mi > 59) {
-    throw new Error("Ongeldig tijdstip: " + value);
+    throw new Error("Ongeldig tijdstip");
   }
   return u * 60 + mi;
 }
 
 async function main() {
   if (datum.length !== 10 || datum.charAt(4) !== "-" || datum.charAt(7) !== "-") {
-    await melding("Open dit script via de knop 'Zet in agenda' in de Astyle uren-app.");
+    await melding("Open dit script via de knop Zet in agenda in de Astyle uren-app.");
     return;
   }
   if (!startTekst || !eindTekst) {
-    await melding("Open dit script via de knop 'Zet in agenda' in de Astyle uren-app.");
+    await melding("Open dit script via de knop Zet in agenda in de Astyle uren-app.");
     return;
   }
 
@@ -53,27 +51,28 @@ async function main() {
   var j = Number(dd[0]);
   var m = Number(dd[1]);
   var d = Number(dd[2]);
-  var begin, einde;
+  var begin;
+  var einde;
   try {
     if (dd[0].length !== 4 || dd[1].length !== 2 || dd[2].length !== 2 ||
-        !isFinite(j) || !isFinite(m) || !isFinite(d)) { throw new Error("datum"); }
+        !isFinite(j) || !isFinite(m) || !isFinite(d)) { throw new Error("Datum"); }
     begin = new Date(j, m - 1, d, 0, 0, 0, 0);
     if (begin.getFullYear() !== j || begin.getMonth() !== m - 1 || begin.getDate() !== d) {
-      throw new Error("datum");
+      throw new Error("Datum");
     }
     var sm = minuten(startTekst);
     var em = minuten(eindTekst);
     begin = new Date(j, m - 1, d, Math.floor(sm / 60), sm % 60, 0, 0);
     einde = new Date(j, m - 1, d, Math.floor(em / 60), em % 60, 0, 0);
-    if (em <= sm) { einde.setDate(einde.getDate() + 1); }   // nachtdienst
+    if (em <= sm) { einde.setDate(einde.getDate() + 1); }
   } catch (e) {
-    await melding("De ontvangen datum of tijden zijn niet geldig. Controleer de dag in de app.");
+    await melding("Datum of tijden zijn niet geldig. Controleer de dag in de app.");
     return;
   }
 
   var kal = await Calendar.defaultForEvents();
   if (!kal || !kal.allowsContentModifications) {
-    await melding("De standaard agenda is niet beschrijfbaar. Kies een beschrijfbare agenda in Instellingen > Agenda.");
+    await melding("De standaard agenda is niet beschrijfbaar.");
     return;
   }
 
@@ -86,8 +85,6 @@ async function main() {
     }
   }
 
-  // Eén vaste marker per dag: bij opnieuw klikken wordt dezelfde afspraak
-  // bijgewerkt in plaats van een dubbele te maken.
   var marker = "[astyle " + datum + "]";
   var regels = [marker, "Begin: " + startTekst, "Eind: " + eindTekst, "Klanten:"];
   if (klanten.length) {
@@ -111,7 +108,7 @@ async function main() {
   ev.startDate = begin;
   ev.endDate = einde;
   ev.notes = notities;
-  try { if (kal.supportsAvailability("busy")) { ev.availability = "busy"; } } catch (e2) { /* oudere iOS */ }
+  try { if (kal.supportsAvailability("busy")) { ev.availability = "busy"; } } catch (e2) { }
   ev.save();
 
   console.log((bestaand ? "Bijgewerkt: " : "Aangemaakt: ") + datum + " " + startTekst + "-" + eindTekst);
