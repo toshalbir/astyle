@@ -673,10 +673,17 @@ function buildEditor(key, rec) {
     }
     const klanten = (rec && Array.isArray(rec.clients) ? rec.clients : parseClients(r.clients.value))
       .map(c => String((c && typeof c === "object" ? c.name : c) || "").trim()).filter(Boolean);
-    // De naam moet als queryparameter mee: met alleen /agenda landde de app
-    // soms op de homepage in plaats van het script te starten.
+    // Vanuit de home-screen-app werkt de universal link niet betrouwbaar:
+    // die eindigde op de Scriptable-website. Het eigen scriptable://-scheme
+    // start het script wél direct (bevestigd door Scriptable-documentatie).
     const args = new URLSearchParams({ scriptName: "agenda", date: r.key, start: start, end: end, clients: klanten.join("|") });
-    location.href = "https://open.scriptable.app/run?" + args.toString();
+    const link = document.createElement("a");
+    link.href = "scriptable:///run?" + args.toString();
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast("Scriptable wordt geopend…");
   });
   return ed;
 }

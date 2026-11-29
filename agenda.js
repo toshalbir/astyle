@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // ASTYLE UREN - naar de iOS-agenda (Scriptable)
 // Wordt gestart via de knop "Zet in agenda" in de web-app:
-//   https://open.scriptable.app/run/agenda?date=...&start=...&end=...&clients=...
+//   scriptable:///run?scriptName=agenda&date=...&start=...&end=...&clients=...
 // Alleen lokale gegevens; niets naar ntfy, GitHub of de pc-koppeling.
 // Scriptnaam in Scriptable moet precies "agenda" zijn.
 // ─────────────────────────────────────────────────────────────
