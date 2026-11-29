@@ -36,8 +36,7 @@
   @media (prefers-color-scheme: dark) { button.primary { background: #2c5a94; border-color: #2c5a94; } }
   button.link { border: 0; background: none; color: var(--muted); text-decoration: underline; min-height: 36px; padding: 6px; }
   .today-btn { width: 100%; margin-top: 8px; }
-  .day { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--card); overflow: hidden;
-    scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 16px); }   /* niet onder de Dynamic Island */
+  .day { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--card); overflow: hidden; }
   .day.open { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
   .day-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; width: 100%; text-align: left;
     border: 0; border-radius: 0; background: none; min-height: 56px; }
@@ -619,6 +618,22 @@ function updateTotals() {
     (hasCashEffect(py, pm) ? "<br>gestort " + eur(depositFor(py, pm)) + " &middot; cash te ontvangen " + eur(cashDueMonth(py, pm)) : "");
 }
 let scrollNaOpen = null;
+/* Meet de echte veilige bovenrand. In een iOS-web-app loopt de pagina onder
+   de statusbalk/Dynamic Island door; env() geeft dan de juiste hoogte.
+   We meten hem zelf, omdat Safari CSS scroll-margin niet altijd toepast bij
+   een programmatische scroll. */
+function veiligeBovenrand() {
+  let px = 0;
+  try {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;opacity:0;pointer-events:none;padding-top:env(safe-area-inset-top, 0px)";
+    document.documentElement.appendChild(probe);
+    px = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+    probe.remove();
+  } catch (e) {}
+  if (px < 8 && navigator.standalone) px = 59;   // terugval op een Dynamic Island
+  return px;
+}
 function render() {
   $("weekLabel").textContent = fmt(weekStart) + "  t/m  " + fmt(addDays(weekStart, 6));
   const wrap = $("days"); wrap.innerHTML = "";
@@ -643,8 +658,10 @@ function render() {
   if (scrollNaOpen) {
     const doel = Array.from(wrap.children).find(el => el.dataset.key === scrollNaOpen);
     if (doel) {
-      try { doel.scrollIntoView({ behavior: "smooth", block: "start" }); }
-      catch (e) { doel.scrollIntoView(); }
+      const huidig = window.pageYOffset || document.documentElement.scrollTop || 0;
+      const y = Math.max(0, doel.getBoundingClientRect().top + huidig - veiligeBovenrand() - 24);
+      try { window.scrollTo({ top: y, behavior: "smooth" }); }
+      catch (e) { window.scrollTo(0, y); }
     }
     scrollNaOpen = null;
   }
