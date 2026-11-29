@@ -36,7 +36,8 @@
   @media (prefers-color-scheme: dark) { button.primary { background: #2c5a94; border-color: #2c5a94; } }
   button.link { border: 0; background: none; color: var(--muted); text-decoration: underline; min-height: 36px; padding: 6px; }
   .today-btn { width: 100%; margin-top: 8px; }
-  .day { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--card); overflow: hidden; }
+  .day { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--card); overflow: hidden;
+    scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 16px); }   /* niet onder de Dynamic Island */
   .day.open { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
   .day-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; width: 100%; text-align: left;
     border: 0; border-radius: 0; background: none; min-height: 56px; }
