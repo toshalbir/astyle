@@ -104,7 +104,7 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 </head>
 <body>
 <header>
-  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1>
+  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v9</small>
   <button id="badgeBtn" class="badge-btn" hidden>Badge aanzetten</button>
   <span id="badgeStatus" class="badge-status" hidden>Badge aan</span>
 </header>
@@ -631,7 +631,9 @@ function veiligeBovenrand() {
     px = parseFloat(getComputedStyle(probe).paddingTop) || 0;
     probe.remove();
   } catch (e) {}
-  if (px < 8 && navigator.standalone) px = 59;   // terugval op een Dynamic Island
+  // In de home-screen-app moet de kop altijd vrij van de island blijven.
+  // In een losse Safari-tab is geen statusbalk-overlap en volstaat de meting.
+  if (IS_PWA && isIOS() && px < 59) px = 59;
   return px;
 }
 function render() {
@@ -1223,7 +1225,14 @@ function toast(t, label, fn, ms) {
   if (!label && el.classList.contains("act")) { toastWachtrij.push({ t: t, label: label, fn: fn, ms: ms }); return; }
   toonToast(t, label, fn, ms);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  const swReg = navigator.serviceWorker.register("sw.js").catch(() => {});
+  // Controleer ook bij elke terugkeer in de app of er een nieuwe versie is.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && swReg && typeof swReg.then === "function")
+      swReg.then(r => { if (r && r.update) r.update().catch(() => {}); }).catch(() => {});
+  });
+}
 
 // Komt iemand van een widget? Op iOS tonen we de handmatige link naar de
 // geïnstalleerde web-app. Een automatische location.href wordt door iOS zonder
