@@ -9,7 +9,7 @@ Een **grote widget** op je iPhone-startscherm met vier bedragen:
 
 Het tarief komt uit je astyle-app (standaard € 13/uur). Vandaag telt ook mee in week, maand en jaar.
 
-## Snelle stand van zaken (28 nov 2026)
+## Snelle stand van zaken (29 nov 2026)
 
 Lees dit eerst als je later terugkomt:
 
@@ -17,6 +17,7 @@ Lees dit eerst als je later terugkomt:
 - **Lockscreen-widget:** `scriptable/verdiend-lockscreen.js` (versie **L10**) — alléén het bedrag van vandaag, groot op een witte achtergrond met donkere letters. Automatisch passend bij de gekozen lockscreen-maat. Vraagt hoogstens elk kwartier opnieuw op.
 - **iOS-app:** `index.html` op GitHub Pages, commits `b1c939d` + `4bd024a` + `c0ba702` + `bb7c21c` + `7054804` + `fa9a8c9` + `6c0ca97` + `2af21f4` + widget-code `5d813d8` + `1392e39` (laatste reparatieronde; ook `sw.js`, `manifest.webmanifest`, `app.py` en beide widgets). Service worker is *network-first*, dus heropenen van de app haalt de nieuwe versie op. Bevat: geen dubbele widget-posts, pc-verwijderingen en -wijzigingen komen door, invoer blijft bewaard bij weggaan/tariefwissel, betere validatie, een leeg beginuur dat echt wist (met `clear` naar de widget), direct pc-herstel via de koppelcode en geen verouderde Safari-kopie die het widget-topic overschrijft. Het privé-widget-topic is verwijderd. Nieuw in `1392e39`: nachtregels gelijk met de widgets, strenge datumvalidatie, editor beschermen tijdens pc-ophalen, toastwachtrij, geen ntfy-caching in de service worker en snapshots ouder dan 24 uur worden geweigerd.
 - **Apple Watch:** Complica-brug toegevoegd in `63d27b2` + `4766bde`, verfijnd in `a5763af`; gratis variant toegevoegd en daarna verrijkt met de basisvelden die Complica nodig heeft. Er is ook een losse witte variant voor wie kleur wil proberen. `complicatie.json`, `complicatie-gratis.json` en `complicatie-wit.json` worden elke 15 minuten ververst uit het publieke widget-topic. Gebruik voor de **gratis** Complica-laag de URL `https://raw.githubusercontent.com/toshalbir/astyle/main/complicatie-gratis.json` (zonder `refs/heads`; dat pad leverde een oude kopie op).
+- **iOS-agenda:** knop **Zet in agenda** in de dag-editor + `agenda.js` voor Scriptable. Maakt één afspraak **Werkuren** in je standaard agenda met begin/eind als tijd en klantnamen in de notities; bij opnieuw klikken wordt die afspraak bijgewerkt. Alleen lokaal — geen klantgegevens naar ntfy, GitHub of de pc-koppeling.
 - **Windows-app:** geïnstalleerd in `C:\Users\toshk\Bouw\A-style uren\`, titel **versie 2026-11-28 volledige fix**. Bevat: zondagregel, weektotaal, widget-jaartotaal, versleutelde snapshot-zender pc → iPhone (alle pc-dagen) en een **datum in de herstelbestandnaam** (`werkuren-pc-snapshot-JJJJ-MM-DD.json`). Backup van de vorige exe: `C:\Users\toshk\Bouw\A-style uren backup-voor-alles-fix-2026-11-28\`. Nieuw in `1392e39`: per-record `updated` (pc zet telefoonwijzigingen niet meer terug), atomische writes, geen modale dialogen bij automatische sync, het widget-topic hoogstens één keer per half uur en de snapshot wordt bij elke wijziging geschreven.
 - **Koppeling:** de 24-teken koppelcode en het controlegetal staan in `C:\Users\toshk\AppData\Local\WerkurenKlanten\instellingen.json` (en in de Windows-app onder **Koppelcode**).
 - **Aandachtspunten:** ntfy bewaart berichten ~12 uur — houd de Windows-app af en toe open. De iPhone verstuurt pas na ~4 seconden. De telefoon bewaart zelf maar ~28 dagen; het jaartotaal komt daarom van de pc. Tikken op een widget is niet betrouwbaar: iOS opent soms de agenda. Gebruik het appicoon om de app te openen. `widget.url` is uit de scripts verwijderd; eerdere stappen voor **Bij interactie ▸ Open URL** zijn niet nodig voor de urenregistratie.
@@ -28,6 +29,12 @@ Lees dit eerst als je later terugkomt:
 - **Gebouwd:** PyInstaller 6.22.3 (`--onedir --windowed`), geïnstalleerd in `C:\Users\toshk\Bouw\A-style uren\` met een backup naast die map.
 - **Geüpload:** `index.html`, `manifest.webmanifest`, `sw.js`, `app.py`, `verdiend-vandaag.js` en `verdiend-lockscreen.js` naar `toshalbir/astyle`. Alle zes bestanden zijn na de upload byte-identiek aan de lokale kopie (SHA-256-controle).
 - De widget-tap is niet verder aangepast, zoals afgesproken: iOS opent bij tikken soms de agenda. Open de app dus via het appicoon; eerdere stappen voor **Bij interactie ▸ Open URL** zijn niet nodig voor de urenregistratie.
+
+### Agenda-koppeling (29 nov 2026)
+
+- **Nieuw:** knop **Zet in agenda** onder de invoervelden van een dag en het Scriptable-script `agenda.js`. De web-app zelf mag op iPhone niet naar de Agenda schrijven; Scriptable mag dat wel.
+- **Getest:** `deno check` op `agenda.js` en op het inline script uit `index.html`; vijf gedragstesten slaagden (aanmaken, bijwerken zonder dubbele afspraak, nachtdienst naar de volgende dag, fout tijdstip en ontbrekende gegevens).
+- **Privacy:** datum, beginuur, einduur en klantnamen gaan rechtstreeks van de app naar Scriptable. Niets naar het publieke widget-topic, GitHub of het versleutelde `-pc`-kanaal.
 
 ## Waarom een widget en geen appicoon?
 
@@ -107,6 +114,19 @@ Vul je beginuur in zoals je gewend bent in astyle (`8`, `08:00` of `08:15` werkt
 Vul je ook een einduur in, dan stopt de telling daar en toont de widget `gewerkt · klaar`.
 
 Zie je **“VERDIEND · VERSE APP NODIG”**? Dan staat er nog een oud ntfy-bericht zonder `records`. Open de bijgewerkte iOS-app één keer en vul/controleer een beginuur — daarna verdwijnt die melding.
+
+### 5. Je uren in de iOS-agenda zetten
+
+De web-app kan zelf niet in de Agenda schrijven; Scriptable wel. Daarom:
+
+1. Maak in Scriptable een nieuw script en noem het precies **agenda**. Plak de inhoud van [`scriptable/agenda.js`](scriptable/agenda.js)  
+   (raw: `https://raw.githubusercontent.com/toshalbir/astyle/main/agenda.js?fresh=1`).
+2. Open het script één keer in Scriptable en sta calendar-toegang toe als iOS daarom vraagt.
+3. Open in de astyle-app een dag en vul beginuur, einduur en klanten in.
+4. Tik onder de invoervelden op **Zet in agenda**. Je standaard agenda krijgt een afspraak **Werkuren**: begin- en einduur als tijd, klantnamen in de notities.
+5. Tik je dezelfde dag nog eens, dan wordt diezelfde afspraak bijgewerkt — geen dubbele afspraken. Een nachtdienst (`23:00` → `2:00`) loopt automatisch door naar de volgende dag.
+
+Er gaan geen klantgegevens naar ntfy, GitHub of de pc-koppeling; alles blijft op je iPhone. Opent de knop niets? Controleer dan de scriptnaam (`agenda`) en of Scriptable geïnstalleerd is.
 
 ### Fallback als `webapp://` niet opent
 

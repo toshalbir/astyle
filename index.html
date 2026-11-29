@@ -625,7 +625,7 @@ function buildEditor(key, rec) {
     '<label for="f-purch">Aankopen</label>' +
     '<textarea id="f-purch"></textarea>' +
     '' +
-    '<div class="saved"><span id="f-saved">Automatisch bewaard</span><button class="link" id="f-clear">Dag leegmaken</button></div>';
+    '<div class="saved"><span id="f-saved">Automatisch bewaard</span><button class="link" id="f-agenda">Zet in agenda</button><button class="link" id="f-clear">Dag leegmaken</button></div>';
 
   const q = id => ed.querySelector(id);
   q("#f-start").value = rec.start || "";
@@ -656,6 +656,25 @@ function buildEditor(key, rec) {
       else if (prevTomb) state.deleted[key] = prevTomb; else delete state.deleted[key];
       markDirty(); saveState(); render();
     }, 9000);
+  });
+  // Naar de iOS-agenda via Scriptable. Alleen lokale gegevens gaan mee;
+  // niets naar het widget-topic, GitHub of de pc-koppeling.
+  q("#f-agenda").addEventListener("click", () => {
+    flush();
+    const r = editorRefs, rec = state.records[r.key];
+    const start = rec && rec.start ? rec.start : normTime(r.start.value);
+    const end = rec && rec.end ? rec.end : normTime(r.end.value);
+    try {
+      if (!start || !end) throw 0;
+      parseTime(start); parseTime(end);
+    } catch (e) {
+      toast("Vul eerst een geldig begin- en einduur in.");
+      return;
+    }
+    const klanten = (rec && Array.isArray(rec.clients) ? rec.clients : parseClients(r.clients.value))
+      .map(c => String((c && typeof c === "object" ? c.name : c) || "").trim()).filter(Boolean);
+    const args = new URLSearchParams({ date: r.key, start: start, end: end, clients: klanten.join("|") });
+    location.href = "https://open.scriptable.app/run/agenda?" + args.toString();
   });
   return ed;
 }
