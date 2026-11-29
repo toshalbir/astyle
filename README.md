@@ -126,7 +126,9 @@ De web-app kan zelf niet in de Agenda schrijven; Scriptable wel. Daarom:
 4. Tik onder de invoervelden op **Zet in agenda**. Je standaard agenda krijgt een afspraak **Werkuren**: begin- en einduur als tijd, klantnamen in de notities.
 5. Tik je dezelfde dag nog eens, dan wordt diezelfde afspraak bijgewerkt — geen dubbele afspraken. Een nachtdienst (`23:00` → `2:00`) loopt automatisch door naar de volgende dag.
 
-Er gaan geen klantgegevens naar ntfy, GitHub of de pc-koppeling; alles blijft op je iPhone. Opent de knop niets? Controleer dan de scriptnaam (`agenda`) en of Scriptable geïnstalleerd is.
+Er gaan geen klantgegevens naar ntfy, GitHub of de pc-koppeling; alles blijft op je iPhone.
+
+**Opent de knop de Scriptable-homepage in plaats van het script?** Dan is de scriptnaam niet gevonden. Controleer in Scriptable of het script **exact `agenda`** heet (kleine letters, geen spaties) en of het in de hoofdlijst staat. De knop stuurt de naam mee als `scriptName`-parameter, zoals Scriptable voorschrijft; met alleen het URL-pad `/agenda` kon iOS soms de homepage openen. Vernieuw de astyle-app daarna eens (service worker) en probeer opnieuw.
 
 ### Fallback als `webapp://` niet opent
 

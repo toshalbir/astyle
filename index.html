@@ -673,8 +673,10 @@ function buildEditor(key, rec) {
     }
     const klanten = (rec && Array.isArray(rec.clients) ? rec.clients : parseClients(r.clients.value))
       .map(c => String((c && typeof c === "object" ? c.name : c) || "").trim()).filter(Boolean);
-    const args = new URLSearchParams({ date: r.key, start: start, end: end, clients: klanten.join("|") });
-    location.href = "https://open.scriptable.app/run/agenda?" + args.toString();
+    // De naam moet als queryparameter mee: met alleen /agenda landde de app
+    // soms op de homepage in plaats van het script te starten.
+    const args = new URLSearchParams({ scriptName: "agenda", date: r.key, start: start, end: end, clients: klanten.join("|") });
+    location.href = "https://open.scriptable.app/run?" + args.toString();
   });
   return ed;
 }
