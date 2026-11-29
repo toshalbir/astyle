@@ -88,6 +88,8 @@
 #totMonth{background:var(--bg);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:16px;line-height:1.5}
 .editor label{font-size:14px}
 header{display:flex;align-items:center;gap:12px}.logo{width:38px;height:38px;border-radius:9px;flex:none}
+header .badge-btn{margin-left:auto;min-height:34px;padding:6px 10px;font-size:13px;background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.4)}
+header .badge-status{margin-left:auto;font-size:12px;color:var(--navy-2)}
 textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 .chips{display:block}.chiprow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .chips button.fx{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -103,6 +105,8 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 <body>
 <header>
   <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1>
+  <button id="badgeBtn" class="badge-btn" hidden>Badge aanzetten</button>
+  <span id="badgeStatus" class="badge-status" hidden>Badge aan</span>
 </header>
 <main>
   <p class="hint" id="safariHint" hidden style="margin:0 0 12px;padding:10px 12px;background:#fff7ed;border-radius:10px;color:#9a3412">
@@ -550,6 +554,36 @@ function headHTML(i, d, rec) {
     '<div class="nums"><span class="hours' + (h ? "" : " zero") + '">' + (h ? nl(h) + " u" : "—") + '</span><span class="pay">' + (h ? eur(h * state.rate) : "") + '</span></div></div>' +
     (t ? '<div class="line">🕐 ' + esc(t) + '</div>' : "") + (cl ? '<div class="line">👤 ' + esc(cl) + '</div>' : "") + (pu ? '<div class="line">🧾 ' + esc(pu) + '</div>' : "");
 }
+/* Badge op het appicoon: hele uren van de lopende week, afgerond.
+   iOS 16.4+ staat dit alleen toe voor een web-app op het startscherm en
+   alleen als de gebruiker meldingen heeft toegestaan. */
+function huidigeWeekUren() {
+  const ma = mondayOf(new Date());
+  let h = 0;
+  for (let i = 0; i < 7; i++) h += dayHours(iso(addDays(ma, i)));
+  return h;
+}
+async function updateBadge() {
+  if (!("setAppBadge" in navigator)) return;
+  const knop = $("badgeBtn"), status = $("badgeStatus");
+  const toestemming = typeof Notification === "undefined" ? "default" : Notification.permission;
+  if (toestemming !== "granted") {
+    knop.hidden = false; status.hidden = true;
+    if ("clearAppBadge" in navigator) { try { await navigator.clearAppBadge(); } catch (e) {} }
+    return;
+  }
+  knop.hidden = true; status.hidden = false;
+  try { await navigator.setAppBadge(Math.round(huidigeWeekUren())); } catch (e) {}
+}
+$("badgeBtn").addEventListener("click", async () => {
+  if (typeof Notification === "undefined") { toast("Deze browser ondersteunt geen badge."); return; }
+  try {
+    const antwoord = await Notification.requestPermission();
+    if (antwoord === "granted") { toast("Badge aan: hele uren van deze week."); updateBadge(); }
+    else toast("Zonder meldingen-toestemming toont iOS geen badge.");
+  } catch (e) { toast("Badge kon niet worden aangezet."); }
+});
+
 function updateTotals() {
   let h = 0, p = 0;
   for (let i = 0; i < 7; i++) {
@@ -600,6 +634,7 @@ function render() {
     wrap.appendChild(box);
   }
   updateTotals();
+  updateBadge();
   $("rate").value = nl(state.rate);
   $("lastExport").textContent = state.lastExport ? "Laatst gedeeld: " + new Date(state.lastExport).toLocaleString("nl-BE") : "";
 }
@@ -791,6 +826,7 @@ function refreshHeaders() {
     boxes[i].querySelector(".day-head").innerHTML = headHTML(i, d, recOf(iso(d)));
   }
   updateTotals();
+  updateBadge();
 }
 
 /* ---------- navigatie ---------- */
