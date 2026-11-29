@@ -1015,7 +1015,7 @@ function mergePc(d, force, busyKey) {
   const written = typeof d.written === "string" ? d.written : "";
   const pcRecords = cleanRecords(d.records), pcDeleted = cleanDeleted(d.deleted);
   for (const k in pcRecords) {
-    if (k === busyKey) continue;                                        // dag waar je nu in typt: later
+    if (k === busyKey) continue;                                        // dag met lokale data/wissing: later
     const r = pcRecords[k], ru = r.updated || written;                 // pc stuurt geen per-dag updated
     if (state.deleted[k] && (!force || state.deleted[k] >= ru)) { skipDel++; continue; }   // op de telefoon gewist
     const cur = state.records[k];
@@ -1060,6 +1060,9 @@ async function pullPc(force) {
   // overschrijven pc-data de draft en stuurt een latere flush() hem terug.
   const editorOpen = !!(editorRefs && document.body.contains(editorRefs.start));
   if (editorOpen) flush();
+  // Bescherm alléén een dag met echte lokale data of een bewuste wissing.
+  // Een lege editor op een lege dag moet juist wél uit de pc-snapshot komen.
+  const beschermKey = editorOpen && (state.records[editorRefs.key] || state.deleted[editorRefs.key]) ? editorRefs.key : null;
   if (!globalThis.crypto || !crypto.subtle || typeof DecompressionStream === "undefined") {
     pullNote = "pc-sync niet beschikbaar: https en iOS 16.4+ nodig";
     setPairStatus(); return;
@@ -1099,7 +1102,7 @@ async function pullPc(force) {
       if (!force && state.lastPc === best.written) {
         pullNote = "pc " + tijd + ": ongewijzigd";       // zelfde snapshot niet opnieuw verwerken
       } else {
-        const m = mergePc(best, force, editorOpen ? editorRefs.key : null);
+        const m = mergePc(best, force, beschermKey);
         skipDelCount = m.skipDel; state.lastPc = best.written; saveState();
         if (m.n || m.cash) { if (editorOpen) refreshHeaders(); else render(); }
         if (m.n) toast(m.n + " dag(en) van de pc");
