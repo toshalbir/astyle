@@ -120,7 +120,8 @@ Zie je **“VERDIEND · VERSE APP NODIG”**? Dan staat er nog een oud ntfy-beri
 De web-app kan zelf niet in de Agenda schrijven; Scriptable wel. Daarom:
 
 1. Maak in Scriptable een nieuw script en noem het precies **agenda**. Plak de inhoud van [`scriptable/agenda.js`](scriptable/agenda.js)  
-   (raw: `https://raw.githubusercontent.com/toshalbir/astyle/main/agenda.js?fresh=1`).
+   (raw: `https://raw.githubusercontent.com/toshalbir/astyle/main/agenda.js?fresh=20261129b`).
+   Gebruik die `fresh`-parameter, anders cached Safari een oude kopie. Vervang de **volledige** inhoud van het bestaande `agenda`-script; de eerste regel moet zijn: `// ASTYLE UREN - naar de iOS-agenda. Versie 3 - 29 nov 2026.`
 2. Open het script één keer in Scriptable en sta calendar-toegang toe als iOS daarom vraagt.
 3. Open in de astyle-app een dag en vul beginuur, einduur en klanten in.
 4. Tik onder de invoervelden op **Zet in agenda**. Je standaard agenda krijgt een afspraak **Werkuren**: begin- en einduur als tijd, klantnamen in de notities.
@@ -129,6 +130,8 @@ De web-app kan zelf niet in de Agenda schrijven; Scriptable wel. Daarom:
 Er gaan geen klantgegevens naar ntfy, GitHub of de pc-koppeling; alles blijft op je iPhone.
 
 **Opent de knop de Scriptable-website/homepage in plaats van het script?** De knop gebruikt inmiddels het eigen `scriptable:///run?scriptName=agenda`-scheme; de eerdere `open.scriptable.app`-universal link bleef in de home-screen-app op de website landen. Controleer nog wel of het script **exact `agenda`** heet (kleine letters, geen spaties, niet in een map). iOS kan vragen *Open in Scriptable?* — tik dan op **Open**. Blijft het misgaan? Maak in Scriptable zelf een link naar het script (`scriptable:///run?scriptName=agenda`) en vergelijk die met de naam in je app.
+
+**Zie je “Exception Occurred / SyntaxError: Unterminated regular expression literal '/'”? Dan staat er een beschadigde kopie in Scriptable. Vervang de inhoud van `agenda` volledig door versie 3 (eerste regel hierboven) en bewaar. Verwijder eventueel `Untitled Script 2` — een lege of halve kopie veroorzaakt precies deze fout.**
 
 ### Fallback als `webapp://` niet opent
 

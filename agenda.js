@@ -1,19 +1,23 @@
-// ─────────────────────────────────────────────────────────────
-// ASTYLE UREN - naar de iOS-agenda (Scriptable)
-// Wordt gestart via de knop "Zet in agenda" in de web-app:
-//   scriptable:///run?scriptName=agenda&date=...&start=...&end=...&clients=...
+// ASTYLE UREN - naar de iOS-agenda. Versie 3 - 29 nov 2026.
+// Plak de hele inhoud in een Scriptable-script met de naam: agenda
+// Start via de knop "Zet in agenda" in de astyle-app.
 // Alleen lokale gegevens; niets naar ntfy, GitHub of de pc-koppeling.
-// Scriptnaam in Scriptable moet precies "agenda" zijn.
-// ─────────────────────────────────────────────────────────────
 
-const p = args.queryParameters || {};
-const datum = String(p.date || "");
-const startTekst = String(p.start || "");
-const eindTekst = String(p.end || "");
-const klanten = String(p.clients || "").split("|").map(s => s.trim()).filter(Boolean);
+var p = args.queryParameters || {};
+var datum = String(p.date || "");
+var startTekst = String(p.start || "");
+var eindTekst = String(p.end || "");
+var klantenString = String(p.clients || "");
+
+function trim(s) {
+  s = String(s || "");
+  while (s.charAt(0) === " ") { s = s.substring(1); }
+  while (s.charAt(s.length - 1) === " ") { s = s.substring(0, s.length - 1); }
+  return s;
+}
 
 function melding(bericht) {
-  const a = new Alert();
+  var a = new Alert();
   a.title = "Astyle uren - agenda";
   a.message = bericht;
   a.addAction("OK");
@@ -21,60 +25,93 @@ function melding(bericht) {
 }
 
 function minuten(value) {
-  const s = String(value || "").trim().replace(",", ".");
-  const m = s.match(/^(\d{1,2})(?:(?::|\.)(\d{2}))?$/);
-  if (!m) throw new Error("Ongeldig tijdstip: " + value);
-  const u = Number(m[1]), mi = m[2] ? Number(m[2]) : 0;
-  if (u > 23 || mi > 59) throw new Error("Ongeldig tijdstip: " + value);
+  var s = trim(value).replace(",", ".");
+  var delen = s.split(":");
+  if (delen.length === 1) { delen = s.split("."); }
+  var u = Number(delen[0]);
+  var mi = delen.length > 1 ? Number(delen[1]) : 0;
+  if (delen.length > 2 || delen[0].length === 0 || (delen.length > 1 && delen[1].length !== 2)) {
+    throw new Error("Ongeldig tijdstip: " + value);
+  }
+  if (!isFinite(u) || !isFinite(mi) || u < 0 || u > 23 || mi < 0 || mi > 59) {
+    throw new Error("Ongeldig tijdstip: " + value);
+  }
   return u * 60 + mi;
 }
 
 async function main() {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || !startTekst || !eindTekst) {
+  if (datum.length !== 10 || datum.charAt(4) !== "-" || datum.charAt(7) !== "-") {
+    await melding("Open dit script via de knop 'Zet in agenda' in de Astyle uren-app.");
+    return;
+  }
+  if (!startTekst || !eindTekst) {
     await melding("Open dit script via de knop 'Zet in agenda' in de Astyle uren-app.");
     return;
   }
 
-  let begin, einde;
+  var dd = datum.split("-");
+  var j = Number(dd[0]);
+  var m = Number(dd[1]);
+  var d = Number(dd[2]);
+  var begin, einde;
   try {
-    const [j, m, d] = datum.split("-").map(Number);
+    if (dd[0].length !== 4 || dd[1].length !== 2 || dd[2].length !== 2 ||
+        !isFinite(j) || !isFinite(m) || !isFinite(d)) { throw new Error("datum"); }
     begin = new Date(j, m - 1, d, 0, 0, 0, 0);
-    if (begin.getFullYear() !== j || begin.getMonth() !== m - 1 || begin.getDate() !== d) throw 0;
-    const sm = minuten(startTekst), em = minuten(eindTekst);
+    if (begin.getFullYear() !== j || begin.getMonth() !== m - 1 || begin.getDate() !== d) {
+      throw new Error("datum");
+    }
+    var sm = minuten(startTekst);
+    var em = minuten(eindTekst);
     begin = new Date(j, m - 1, d, Math.floor(sm / 60), sm % 60, 0, 0);
     einde = new Date(j, m - 1, d, Math.floor(em / 60), em % 60, 0, 0);
-    if (em <= sm) einde.setDate(einde.getDate() + 1);   // nachtdienst loopt door
+    if (em <= sm) { einde.setDate(einde.getDate() + 1); }   // nachtdienst
   } catch (e) {
     await melding("De ontvangen datum of tijden zijn niet geldig. Controleer de dag in de app.");
     return;
   }
 
-  const kal = await Calendar.defaultForEvents();
+  var kal = await Calendar.defaultForEvents();
   if (!kal || !kal.allowsContentModifications) {
     await melding("De standaard agenda is niet beschrijfbaar. Kies een beschrijfbare agenda in Instellingen > Agenda.");
     return;
   }
 
+  var klanten = [];
+  if (klantenString.length) {
+    var delen = klantenString.split("|");
+    for (var i = 0; i < delen.length; i++) {
+      var naam = trim(delen[i]);
+      if (naam.length) { klanten.push(naam); }
+    }
+  }
+
   // Eén vaste marker per dag: bij opnieuw klikken wordt dezelfde afspraak
   // bijgewerkt in plaats van een dubbele te maken.
-  const marker = "[astyle " + datum + "]";
-  const regels = [marker, "Begin: " + startTekst, "Eind: " + eindTekst, "Klanten:"];
-  if (klanten.length) klanten.forEach(n => regels.push("- " + n));
-  else regels.push("- (geen)");
-  const notities = regels.join("\n");
+  var marker = "[astyle " + datum + "]";
+  var regels = [marker, "Begin: " + startTekst, "Eind: " + eindTekst, "Klanten:"];
+  if (klanten.length) {
+    for (var n = 0; n < klanten.length; n++) { regels.push("- " + klanten[n]); }
+  } else {
+    regels.push("- (geen)");
+  }
+  var notities = regels.join("\n");
 
-  const van = new Date(begin.getTime() - 3 * 24 * 60 * 60 * 1000);
-  const tot = new Date(einde.getTime() + 3 * 24 * 60 * 60 * 1000);
-  const bestaand = (await CalendarEvent.between(van, tot, [kal]))
-    .find(ev => String(ev.notes || "").includes(marker));
+  var van = new Date(begin.getTime() - 3 * 24 * 60 * 60 * 1000);
+  var tot = new Date(einde.getTime() + 3 * 24 * 60 * 60 * 1000);
+  var bestaand = null;
+  var lijst = await CalendarEvent.between(van, tot, [kal]);
+  for (var k = 0; k < lijst.length; k++) {
+    if (String(lijst[k].notes || "").indexOf(marker) >= 0) { bestaand = lijst[k]; break; }
+  }
 
-  const ev = bestaand || new CalendarEvent();
+  var ev = bestaand || new CalendarEvent();
   ev.calendar = kal;
   ev.title = "Werkuren";
   ev.startDate = begin;
   ev.endDate = einde;
   ev.notes = notities;
-  try { if (kal.supportsAvailability("busy")) ev.availability = "busy"; } catch (e) { /* niet alle agenda's steunen dit */ }
+  try { if (kal.supportsAvailability("busy")) { ev.availability = "busy"; } } catch (e2) { /* oudere iOS */ }
   ev.save();
 
   console.log((bestaand ? "Bijgewerkt: " : "Aangemaakt: ") + datum + " " + startTekst + "-" + eindTekst);
