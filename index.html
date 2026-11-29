@@ -474,8 +474,7 @@ function parsePurchases(text) {
 
 /* ---------- weergave ---------- */
 let weekStart = mondayOf(new Date());
-let selected = iso(new Date());
-if (!isInWeek(selected)) selected = iso(weekStart);
+let selected = null;   // bij het openen van de app zijn alle dagen dicht
 function isInWeek(key) {
   for (let i = 0; i < 7; i++) if (iso(addDays(weekStart, i)) === key) return true;
   return false;
@@ -618,6 +617,7 @@ function updateTotals() {
   $("totMonth").innerHTML = "<b>" + mn + "</b><br>" + nl(mh) + " uur &middot; " + eur(mh * state.rate) + "<br>" + md + " dagen" + (mp ? " &middot; aankopen " + eur(mp) : "") +
     (hasCashEffect(py, pm) ? "<br>gestort " + eur(depositFor(py, pm)) + " &middot; cash te ontvangen " + eur(cashDueMonth(py, pm)) : "");
 }
+let scrollNaOpen = null;
 function render() {
   $("weekLabel").textContent = fmt(weekStart) + "  t/m  " + fmt(addDays(weekStart, 6));
   const wrap = $("days"); wrap.innerHTML = "";
@@ -626,12 +626,26 @@ function render() {
     const d = addDays(weekStart, i), key = iso(d), rec = recOf(key), open = key === selected;
     const box = document.createElement("div");
     box.className = "day" + (open ? " open" : "") + (key === todayKey ? " today" : "");
+    box.dataset.key = key;
     const head = document.createElement("button");
     head.className = "day-head"; head.innerHTML = headHTML(i, d, rec);
-    head.addEventListener("click", () => { flush(); selected = open ? null : key; render(); });
+    head.addEventListener("click", () => {
+      flush();
+      selected = open ? null : key;
+      if (selected) scrollNaOpen = key;   // geopende dag bovenaan in beeld
+      render();
+    });
     box.appendChild(head);
     if (open) box.appendChild(buildEditor(key, rec));
     wrap.appendChild(box);
+  }
+  if (scrollNaOpen) {
+    const doel = Array.from(wrap.children).find(el => el.dataset.key === scrollNaOpen);
+    if (doel) {
+      try { doel.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      catch (e) { doel.scrollIntoView(); }
+    }
+    scrollNaOpen = null;
   }
   updateTotals();
   updateBadge();
@@ -843,6 +857,7 @@ $("thisWeek").addEventListener("click", () => {
   weekStart = mondayOf(new Date());
   const t = iso(new Date());
   selected = isInWeek(t) ? t : iso(weekStart);
+  scrollNaOpen = selected;
   render();
 });
 $("rate").addEventListener("change", () => {
