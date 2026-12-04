@@ -108,7 +108,7 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 </head>
 <body>
 <header>
-  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v10</small>
+  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v11</small>
   <button id="badgeBtn" class="badge-btn" hidden>Badge aanzetten</button>
   <span id="badgeStatus" class="badge-status" hidden>Badge aan</span>
 </header>
@@ -1063,7 +1063,6 @@ async function trySend(force, leave) {
 function mergePc(d, force, busyKey) {
   let n = 0, skipDel = 0;
   const voor = JSON.stringify([state.records, state.deleted, state.deposits, state.corrections]);
-  const vandaagKey = iso(new Date());
   const written = typeof d.written === "string" ? d.written : "";
   const pcRecords = cleanRecords(d.records), pcDeleted = cleanDeleted(d.deleted);
   for (const k in pcRecords) {
@@ -1071,9 +1070,9 @@ function mergePc(d, force, busyKey) {
     const r = pcRecords[k], ru = r.updated || written;                 // pc stuurt geen per-dag updated
     if (state.deleted[k] && (!force || state.deleted[k] >= ru)) { skipDel++; continue; }   // op de telefoon gewist
     const cur = state.records[k];
-    // Vandaag is de telefoon de bron. Ook de expliciete pc-knop mag de uren
-    // waar je nu in typt niet overschrijven.
-    if (k === vandaagKey && cur && (cur.start || cur.end)) continue;
+    // Alleen de dag die nu in de editor openstaat, wordt door busyKey hierboven
+    // beschermd. Voor alle andere dagen — ook vandaag — wint de nieuwste
+    // tijdstempel, zodat een latere pc-wijziging van vandaag wél doorkomt.
     if (cur && (cur.updated || "") >= ru) continue;                     // telefoon is nieuwer of gelijk
     const same = cur && JSON.stringify([cur.start, cur.end, cur.clients, cur.purchases]) === JSON.stringify([r.start, r.end, r.clients, r.purchases]);
     state.records[k] = { start: r.start, end: r.end, clients: r.clients, purchases: r.purchases,
@@ -1083,7 +1082,7 @@ function mergePc(d, force, busyKey) {
   }
   // Verwijderingen op de pc doorzetten (alleen als de telefoon niet nieuwer is).
   for (const k in pcDeleted) {
-    if (k === busyKey || k === vandaagKey) continue;
+    if (k === busyKey) continue;
     const ts = pcDeleted[k], cur = state.records[k];
     if (cur && (cur.updated || "") > ts) continue;
     if (state.deleted[k] && state.deleted[k] >= ts) continue;
@@ -1122,7 +1121,9 @@ async function pullPc(force) {
   pulling = true;
   try {
     const { topic, kEnc, kMac } = await derive(state.pair, "-pc");
-    const r = await fetchMetTimeout(NTFY + topic + "/json?poll=1&since=all", {}, 30000);
+    // Cache-buster + no-store: iOS mag een oude poll nooit als "nieuwste pc-data"
+    // teruggeven. Zonder dit kan een snapshot urenlang uit de HTTP-cache komen.
+    const r = await fetchMetTimeout(NTFY + topic + "/json?poll=1&since=all&_=" + Date.now(), { cache: "no-store" }, 30000);
     if (!r.ok) throw new Error("HTTP " + r.status);
     const groups = {};
     (await r.text()).split("\n").forEach(line => {
