@@ -81,10 +81,14 @@
 .day-head{padding:14px 16px}
 .day-head .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .day-head .name{font-size:18px;font-weight:700}.day-head .date{font-size:15px;color:var(--muted);margin-left:8px}
-.day-head .nums{display:flex;gap:14px;align-items:baseline}
+.day-head .nums{display:flex;gap:14px;align-items:flex-start}
+.day-head .nums .num{display:flex;flex-direction:column;align-items:flex-end}
+.day-head .nums .extra{color:var(--danger);font-size:14px;font-weight:700;line-height:1.15;margin-top:2px}
 .day-head .hours,.day-head .pay{font-size:18px;min-width:0}
 .day-head .line{font-size:16px;line-height:1.4;margin-top:6px;color:var(--text);overflow-wrap:anywhere}
 .totals .big{font-size:22px}
+.totals .big.pay{text-align:right}
+.totals .big .extra{display:block;color:var(--danger);font-size:14px;font-weight:700;margin-top:2px}
 #totMonth{background:var(--bg);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:16px;line-height:1.5}
 .editor label{font-size:14px}
 header{display:flex;align-items:center;gap:12px}.logo{width:38px;height:38px;border-radius:9px;flex:none}
@@ -104,7 +108,7 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 </head>
 <body>
 <header>
-  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v9</small>
+  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v10</small>
   <button id="badgeBtn" class="badge-btn" hidden>Badge aanzetten</button>
   <span id="badgeStatus" class="badge-status" hidden>Badge aan</span>
 </header>
@@ -442,6 +446,9 @@ function recordMinutes(key, r, nu) {
   return min > 0 ? min : 0;
 }
 const nl = (n, dec = 2) => n.toFixed(dec).replace(".", ",");
+/* Overuren: hele uren zonder ",00" (1,00 -> 1; 1,25 blijft 1,25). */
+const nlKort = n => nl(n).replace(/,00$/, "");
+const STANDAARD_DAGUREN = 8;   // uren boven deze grens zijn overuren
 
 /* ---------- parsing van de tekstvelden: zelfde regels als de pc-app ---------- */
 function parseClients(text) {
@@ -542,6 +549,7 @@ const hasCashEffect = (y, m) => depositFor(y, m) > 0 || hasCorr(y, m);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function headHTML(i, d, rec) {
   const h = dayHours(iso(d));
+  const over = h > STANDAARD_DAGUREN ? h - STANDAARD_DAGUREN : 0;   // overuren die dag
   const cl = listOf(rec.clients).map(c => (c && typeof c === "object" ? c.name : c) || "").filter(Boolean).join(", ");
   const pu = listOf(rec.purchases).map(p => {
     const store = p && typeof p === "object" ? p.store : p, amount = p && typeof p === "object" ? p.amount : 0;
@@ -550,7 +558,12 @@ function headHTML(i, d, rec) {
   function geldig(v) { try { return parseTime(v) !== null; } catch (e) { return false; } }
   const t = rec.start || rec.end ? ((geldig(rec.start) ? rec.start : "—") + " – " + (geldig(rec.end) ? rec.end : "—")) : "";
   return '<div class="top"><div><span class="name">' + DAY_NAMES[i] + '</span><span class="date">' + fmtShort(d) + '</span></div>' +
-    '<div class="nums"><span class="hours' + (h ? "" : " zero") + '">' + (h ? nl(h) + " u" : "—") + '</span><span class="pay">' + (h ? eur(h * state.rate) : "") + '</span></div></div>' +
+    '<div class="nums">' +
+      '<div class="num"><span class="hours' + (h ? "" : " zero") + '">' + (h ? nl(h) + " u" : "—") + '</span>' +
+        (over ? '<span class="extra">+' + nlKort(over) + ' u over</span>' : "") + '</div>' +
+      '<div class="num"><span class="pay">' + (h ? eur(h * state.rate) : "") + '</span>' +
+        (over ? '<span class="extra">+' + eur(over * state.rate) + '</span>' : "") + '</div>' +
+    '</div></div>' +
     (t ? '<div class="line">🕐 ' + esc(t) + '</div>' : "") + (cl ? '<div class="line">👤 ' + esc(cl) + '</div>' : "") + (pu ? '<div class="line">🧾 ' + esc(pu) + '</div>' : "");
 }
 /* Badge op het appicoon: hele uren van de lopende week, afgerond.
@@ -584,14 +597,18 @@ $("badgeBtn").addEventListener("click", async () => {
 });
 
 function updateTotals() {
-  let h = 0, p = 0;
+  let h = 0, p = 0, over = 0;
   for (let i = 0; i < 7; i++) {
     const rec = recOf(iso(addDays(weekStart, i)));
-    h += dayHours(iso(addDays(weekStart, i)));
+    const dh = dayHours(iso(addDays(weekStart, i)));
+    h += dh;
+    if (dh > STANDAARD_DAGUREN) over += dh - STANDAARD_DAGUREN;   // overuren per dag
     listOf(rec.purchases).forEach(x => { p += +(x && typeof x === "object" ? x.amount : 0) || 0; });
   }
-  $("totHours").textContent = "Totaal uren: " + nl(h);
-  $("totPay").textContent = "Week: " + eur(h * state.rate);
+  $("totHours").innerHTML = "Totaal uren: " + nl(h) +
+    (over ? '<span class="extra">+' + nlKort(over) + ' u over</span>' : "");
+  $("totPay").innerHTML = "Week: " + eur(h * state.rate) +
+    (over ? '<span class="extra">+' + eur(over * state.rate) + '</span>' : "");
   $("totBuy").textContent = p ? "Aankopen deze week: " + eur(p) : "";
   const we = addDays(weekStart, 6), cashMonths = monthsIn(weekStart, we).filter(([y, m]) => hasCashEffect(y, m)), box = $("totCash");
   if (!cashMonths.length) box.hidden = true;
