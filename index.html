@@ -108,7 +108,7 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 </head>
 <body>
 <header>
-  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v11</small>
+  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v12</small>
   <button id="badgeBtn" class="badge-btn" hidden>Badge aanzetten</button>
   <span id="badgeStatus" class="badge-status" hidden>Badge aan</span>
 </header>
@@ -1061,19 +1061,25 @@ async function trySend(force, leave) {
 }
 /*MERGE-START*/
 function mergePc(d, force, busyKey) {
-  let n = 0, skipDel = 0;
+  const ts = v => { const t = Date.parse(v); return Number.isFinite(t) ? t : -Infinity; };
+  let n = 0, skipDel = 0, blocked = 0;
   const voor = JSON.stringify([state.records, state.deleted, state.deposits, state.corrections]);
   const written = typeof d.written === "string" ? d.written : "";
   const pcRecords = cleanRecords(d.records), pcDeleted = cleanDeleted(d.deleted);
   for (const k in pcRecords) {
-    if (k === busyKey) continue;                                        // dag met lokale data/wissing: later
-    const r = pcRecords[k], ru = r.updated || written;                 // pc stuurt geen per-dag updated
-    if (state.deleted[k] && (!force || state.deleted[k] >= ru)) { skipDel++; continue; }   // op de telefoon gewist
+    const r = pcRecords[k], ru = r.updated || written;                 // pc stuurt per dag 'updated'; oude snapshots vallen terug op 'written'
+    if (k === busyKey && !force) {                                     // dag die nu in de editor openstaat: niet stil overschrijven
+      const lokaal = Math.max(ts((state.records[k] || {}).updated), ts(state.deleted[k]));
+      if (ts(ru) > lokaal) blocked++;
+      continue;
+    }
+    if (state.deleted[k] && (!force || ts(state.deleted[k]) >= ts(ru))) { skipDel++; continue; }   // op de telefoon gewist
     const cur = state.records[k];
     // Alleen de dag die nu in de editor openstaat, wordt door busyKey hierboven
     // beschermd. Voor alle andere dagen — ook vandaag — wint de nieuwste
     // tijdstempel, zodat een latere pc-wijziging van vandaag wél doorkomt.
-    if (cur && (cur.updated || "") >= ru) continue;                     // telefoon is nieuwer of gelijk
+    // Numeriek vergelijken: '.900Z' is nieuwer dan 'Z' binnen dezelfde seconde.
+    if (cur && ts(cur.updated) >= ts(ru)) continue;                     // telefoon is nieuwer of gelijk
     const same = cur && JSON.stringify([cur.start, cur.end, cur.clients, cur.purchases]) === JSON.stringify([r.start, r.end, r.clients, r.purchases]);
     state.records[k] = { start: r.start, end: r.end, clients: r.clients, purchases: r.purchases,
       clients_text: r.clients_text, purchases_text: r.purchases_text, updated: ru };
@@ -1082,12 +1088,16 @@ function mergePc(d, force, busyKey) {
   }
   // Verwijderingen op de pc doorzetten (alleen als de telefoon niet nieuwer is).
   for (const k in pcDeleted) {
-    if (k === busyKey) continue;
-    const ts = pcDeleted[k], cur = state.records[k];
-    if (cur && (cur.updated || "") > ts) continue;
-    if (state.deleted[k] && state.deleted[k] >= ts) continue;
+    const stamp = pcDeleted[k], cur = state.records[k];
+    if (k === busyKey && !force) {
+      const lokaal = Math.max(ts((cur || {}).updated), ts(state.deleted[k]));
+      if (ts(stamp) > lokaal) blocked++;
+      continue;
+    }
+    if (cur && ts(cur.updated) > ts(stamp)) continue;
+    if (state.deleted[k] && ts(state.deleted[k]) >= ts(stamp)) continue;
     const hadRecord = !!cur;
-    delete state.records[k]; state.deleted[k] = ts;
+    delete state.records[k]; state.deleted[k] = stamp;
     if (hadRecord) n++;                                                // geen "1 dag" bij dubbele tombstones
   }
   // Tarief blijft van de telefoon; een pc-snapshot wijzigt het nooit stiekem.
@@ -1101,7 +1111,7 @@ function mergePc(d, force, busyKey) {
     if (JSON.stringify(nc) !== JSON.stringify(state.corrections)) { state.corrections = nc; cash = true; }
   }
   if (JSON.stringify([state.records, state.deleted, state.deposits, state.corrections]) !== voor) mergeEpoch++;
-  return { n, skipDel, cash };
+  return { n, skipDel, cash, blocked };
 }
 /*MERGE-END*/
 let pulling = false, pullNote = "", skipDelCount = 0;
@@ -1113,7 +1123,9 @@ async function pullPc(force) {
   if (editorOpen) flush();
   // Bescherm alléén een dag met echte lokale data of een bewuste wissing.
   // Een lege editor op een lege dag moet juist wél uit de pc-snapshot komen.
-  const beschermKey = editorOpen && (state.records[editorRefs.key] || state.deleted[editorRefs.key]) ? editorRefs.key : null;
+  // Handmatig "nieuwste pc-data ophalen" (force) mag ook de open dag bijwerken;
+  // daarna wordt de editor opnieuw uit de samengevoegde staat opgebouwd.
+  const beschermKey = !force && editorOpen && (state.records[editorRefs.key] || state.deleted[editorRefs.key]) ? editorRefs.key : null;
   if (!globalThis.crypto || !crypto.subtle || typeof DecompressionStream === "undefined") {
     pullNote = "pc-sync niet beschikbaar: https en iOS 16.4+ nodig";
     setPairStatus(); return;
@@ -1157,9 +1169,11 @@ async function pullPc(force) {
       } else {
         const m = mergePc(best, force, beschermKey);
         skipDelCount = m.skipDel; state.lastPc = best.written; saveState();
-        if (m.n || m.cash) { if (editorOpen) refreshHeaders(); else render(); }
+        if (m.n || m.cash) { if (editorOpen && !force) refreshHeaders(); else render(); }
         if (m.n) toast(m.n + " dag(en) van de pc");
-        pullNote = "pc " + tijd + ": " + m.n + " bijgewerkt" + (m.skipDel ? ", " + m.skipDel + " eerder gewist" : "");
+        pullNote = "pc " + tijd + ": " + m.n + " bijgewerkt"
+          + (m.skipDel ? ", " + m.skipDel + " eerder gewist" : "")
+          + (m.blocked ? ", open dag niet bijgewerkt (pc heeft nieuwere uren)" : "");
       }
     }
   } catch (e) { pullNote = "pc: fout (" + (e && e.message ? e.message : e) + ")"; }
