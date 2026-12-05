@@ -1,9 +1,9 @@
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag",
-  "updatedAt": "2026-12-05T10:45:20Z",
-  "text": "€ 48,75",
-  "value": 48.75,
+  "updatedAt": "2026-12-05T11:42:32Z",
+  "text": "€ 60,67",
+  "value": 60.67,
   "unit": "€",
   "status": "ok",
   "label": "Vandaag",
@@ -11,6 +11,6 @@
   "color": "#1D4ED8",
   "min": 0,
   "max": 1000,
-  "minutes": 225,
+  "minutes": 280,
   "rate": 13.0
 }
