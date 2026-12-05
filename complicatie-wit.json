@@ -1,11 +1,11 @@
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag (wit)",
-  "updatedAt": "2026-12-05T13:49:59Z",
-  "text": "€ 78,00",
-  "value": 78.0,
+  "updatedAt": "2026-12-05T23:32:23Z",
+  "text": "—",
+  "value": 0.0,
   "unit": "€",
   "label": "Vandaag",
-  "status": "ok",
+  "status": "geen beginuur",
   "color": "#FFFFFF"
 }
