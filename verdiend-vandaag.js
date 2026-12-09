@@ -6,8 +6,9 @@
 const TOPIC = "wu-widget-4e91c7a2b8d60f35";   // vaste topic, gelijk in app, pc en widgets
 const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
-const REFRESH_MINUTEN = 15;                  // iOS beslist uiteindelijk; rustiger voor je budget
-const VERSIE = "17";                         // staat in de voetregel van de widget
+const REFRESH_MINUTEN = 5;                   // vraag elke 5 minuten; iOS beslist uiteindelijk
+const SYNC_MINUTEN = REFRESH_MINUTEN;        // één gedeelde ophaalronde per 5 minuten
+const VERSIE = "20";                         // staat in de voetregel van de widget
 // De tik-actie staat in de widget-instelling: Bij interactie ▸ Open URL ▸
 // webapp://toshalbir.github.io/astyle/ . Geen widget.url in dit script: die
 // overruled de instelling en laat iOS terugvallen op Scriptable.
@@ -21,6 +22,13 @@ function pad(n) { return String(n).padStart(2, "0"); }
 
 function dateKey(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Vaste grens (09:00, 09:05, 09:10, ...). Beide widgets rekenen met
+// dezelfde slot, zodat ze binnen één slot dezelfde momentopname gebruiken.
+function syncSlot(datum) {
+  const stap = SYNC_MINUTEN * 60 * 1000;
+  return Math.floor(((datum ? datum.getTime() : Date.now()) / stap)) * stap;
 }
 
 function hhmm(h, m) { return `${pad(h)}:${pad(m)}`; }
@@ -119,6 +127,27 @@ function schrijfCache(obj) {
   writeCache(obj);
 }
 
+// De gedeelde slot opnieuw omzetten naar berichten. Zo hoeft de tweede widget
+// niet nog eens ntfy op te halen en ziet hij exact dezelfde cijfers.
+function berichtenUitCache(c, datum) {
+  const uit = [];
+  const at = Number(c.at) || 0;
+  uit.push({ d: {
+    date: c.date, start: c.start || "", end: c.end || "",
+    rate: c.rate, records: c.records, yearMin: c.yearMin, yearPay: c.yearPay,
+    at: at, clear: c.clear === true
+  }, tijd: at });
+  const gister = dateKey(new Date(datum.getFullYear(), datum.getMonth(), datum.getDate() - 1));
+  if (c.gisterRecords && c.gisterRecords[gister]) {
+    uit.push({ d: { date: gister, records: c.gisterRecords,
+      rate: c.rate, at: at }, tijd: at });
+  }
+  if (typeof c.pcYearMin === "number") {
+    uit.push({ d: { source: "pc", yearMin: c.pcYearMin, yearPay: c.pcYearPay, at: at }, tijd: at });
+  }
+  return uit;
+}
+
 // Absolute start-/einddatum van een record. Eind vóór start = nachtdienst.
 function tijdenVoor(rec, key) {
   const s = parseTime(rec && rec.start);
@@ -172,14 +201,32 @@ function minutenVoor(rec, key, nu, vandaag) {
 
 const nu = new Date();
 const vandaag = dateKey(nu);
-const info = { fout: null, cached: false, oud: false, geenStart: false, yearMin: null };
+const slot = syncSlot(nu);
+const info = { fout: null, cached: false, oud: false, geenStart: false, yearMin: null, yearPay: null };
+const oud = readCache();
+const gedeeld = !!(oud && oud.date === vandaag && oud.slot === slot);
 
 let berichten = [];
-try {
-  berichten = await haalBerichten();
-} catch (error) {
-  console.log("ntfy niet bereikbaar");
+if (gedeeld) {
+  // Deze slot is al opgehaald door de andere widget: deel die momentopname.
+  berichten = berichtenUitCache(oud, nu);
+} else {
+  try {
+    berichten = await haalBerichten();
+  } catch (error) {
+    console.log("ntfy niet bereikbaar");
+  }
 }
+
+// Nachtdienst van gisteren moet in de gedeelde slot mee bewaard blijven.
+const gisterSleutel = dateKey(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 1));
+const gisterBron = berichten
+  .filter(function (b) {
+    return b.d && b.d.date === gisterSleutel && b.d.records &&
+      typeof b.d.records === "object";
+  })
+  .sort(function (a, b) { return b.tijd - a.tijd; })[0];
+const gisterRecords = gisterBron ? gisterBron.d.records : null;
 
 // Alle berichten van vandaag, nieuwste eerst.
 const vanVandaag = berichten
@@ -188,7 +235,6 @@ const vanVandaag = berichten
 
 // De cache is een extra bron. Zo kan een leeg bericht (bijv. na het openen
 // van de app) een eerder ingevuld beginuur niet wegduwen.
-const oud = readCache();
 let cacheBron = null;
 if (oud && oud.date === vandaag) {
   cacheBron = { d: oud, tijd: Number(oud.at) || 0 };
@@ -231,8 +277,12 @@ const pcBerichten = berichten
 // goede getal uit de cache in plaats van het onvolledige telefooncijfer.
 const pcYearMin = pcBerichten.length ? pcBerichten[0].d.yearMin :
   (oud && oud.date === vandaag && typeof oud.pcYearMin === "number" ? oud.pcYearMin : null);
+const pcYearPay = pcBerichten.length && typeof pcBerichten[0].d.yearPay === "number" &&
+    isFinite(pcBerichten[0].d.yearPay) ? pcBerichten[0].d.yearPay :
+  (oud && oud.date === vandaag && typeof oud.pcYearPay === "number" ? oud.pcYearPay : null);
 
 info.cached = !!cacheBron && data === cacheBron.d;
+info.bijgewerkt = Number(data && data.at) || (cacheBron ? cacheBron.tijd : 0) || 0;
 
 if (data) {
   info.start = startUit(data, vandaag);
@@ -242,19 +292,24 @@ if (data) {
   info.geenStart = !info.start;
   info.yearMin = pcYearMin !== null ? pcYearMin :
     ((typeof data.yearMin === "number" && isFinite(data.yearMin)) ? data.yearMin : null);
+  info.yearPay = pcYearPay !== null ? pcYearPay :
+    ((typeof data.yearPay === "number" && isFinite(data.yearPay)) ? data.yearPay : null);
   if (!info.records) info.oud = true;
   schrijfCache({
     date: vandaag,
     start: info.start ? hhmm(info.start.h, info.start.m) : "",
     end: info.eind ? hhmm(info.eind.h, info.eind.m) : "",
     rate: info.tarief, records: info.records, yearMin: info.yearMin,
+    yearPay: info.yearPay,
     pcYearMin: pcBerichten.length ? pcYearMin :
       (oud && typeof oud.pcYearMin === "number" ? oud.pcYearMin : null),
-    at: Number(data.at) || 0, clear: data.clear === true
+    pcYearPay: pcBerichten.length ? pcYearPay :
+      (oud && typeof oud.pcYearPay === "number" ? oud.pcYearPay : null),
+    at: Number(data.at) || 0, clear: data.clear === true,
+    slot: slot, gisterRecords: gisterRecords
   });
 } else {
   // Nachtdienst van gisteren kan nog doorlopen zonder bericht van vandaag.
-  const gisterSleutel = dateKey(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 1));
   const gisterNacht = berichten
     .filter(function (b) {
       return b.d && b.d.date === gisterSleutel && b.d.records &&
@@ -263,6 +318,7 @@ if (data) {
     })
     .sort(function (a, b) { return b.tijd - a.tijd; })[0];
   if (gisterNacht) {
+    info.bijgewerkt = Number(gisterNacht.d.at) || 0;
     info.records = gisterNacht.d.records;
     info.tarief = Number(gisterNacht.d.rate) > 0 ?
       Number(gisterNacht.d.rate) : UURLOON_FALLBACK;
@@ -272,7 +328,8 @@ if (data) {
       date: vandaag, start: "", end: "", rate: info.tarief,
       records: info.records, yearMin: info.yearMin,
       pcYearMin: pcBerichten.length ? pcYearMin : null,
-      at: Number(gisterNacht.d.at) || 0, clear: false
+      at: Number(gisterNacht.d.at) || 0, clear: false,
+      slot: slot, gisterRecords: gisterRecords
     });
   } else {
     info.fout = berichten.length ? "Nog geen beginuur ingevuld" : "Geen verbinding";
@@ -359,9 +416,7 @@ async function bouwWidget() {
   const widget = new ListWidget();
   widget.backgroundColor = WIT;
   widget.setPadding(16, 18, 14, 18);
-  widget.refreshAfterDate = new Date(
-    Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
-  );
+  widget.refreshAfterDate = new Date(syncSlot() + SYNC_MINUTEN * 60 * 1000);
   // Tikken opent de geïnstalleerde web-app via de widget-instelling Open URL.
 
   const kop = widget.addText(info.oud ? "VERDIEND · VERSE APP NODIG" : "VERDIEND");
@@ -456,7 +511,8 @@ async function bouwWidget() {
   addRegel("Deze maand", info.euroMaand, info.maandMin);
   widget.addSpacer(10);
   addRegel("Dit jaar",
-    info.yearMin === null ? 0 : (info.yearMin / 60) * info.tarief,
+    info.yearPay !== null ? info.yearPay :
+      (info.yearMin === null ? 0 : (info.yearMin / 60) * info.tarief),
     info.yearMin === null ? 0 : info.yearMin,
     info.yearMin === null ? "—" : undefined);
 
@@ -465,11 +521,22 @@ async function bouwWidget() {
   const startTekst = info.geenStart ? "geen start" :
     `start ${hhmm(info.start.h, info.start.m)}${info.nacht ? " · nacht" : ""}`;
   const voet = widget.addText(
-    `${startTekst} · €${info.tarief}/u · v${VERSIE}` + (info.cached ? " · offline" : "")
+    `${startTekst} · €${info.tarief}/u` + (info.cached ? " · offline" : "")
   );
   voet.font = Font.systemFont(11);
   voet.textColor = ZACHT;
   voet.lineLimit = 1;
+
+  // Wanneer kwam het getoonde bericht binnen? Zo zie je meteen of de widget
+  // achterloopt, zonder naar de app te hoeven.
+  const bijTijd = info.bijgewerkt ? new Date(info.bijgewerkt) : null;
+  const bijTekst = bijTijd
+    ? `bijgewerkt ${pad(bijTijd.getHours())}:${pad(bijTijd.getMinutes())}`
+    : "bijgewerkt onbekend";
+  const voet2 = widget.addText(`${bijTekst} · v${VERSIE}`);
+  voet2.font = Font.systemFont(10);
+  voet2.textColor = ZACHT;
+  voet2.lineLimit = 1;
 
   return widget;
 }

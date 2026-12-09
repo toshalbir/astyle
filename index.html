@@ -108,7 +108,7 @@ textarea{overflow:hidden}#f-clients{min-height:150px}#f-purch{min-height:84px}
 </head>
 <body>
 <header>
-  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v13</small>
+  <img src="icon-192.png" alt="" class="logo"><h1>Astyle uren</h1><small style="font-size:11px;opacity:.7">v14</small>
   <button id="badgeBtn" class="badge-btn" hidden>Badge aanzetten</button>
   <span id="badgeStatus" class="badge-status" hidden>Badge aan</span>
 </header>
@@ -196,7 +196,7 @@ const WEBAPP_OPEN_URL = "webapp://toshalbir.github.io/astyle/";
 const FROM_WIDGET = new URLSearchParams(location.search).get("fromWidget") === "1";
 
 /* ---------- opslag ---------- */
-let state = { records: {}, deleted: {}, rate: 13, lastExport: null, deposits: {}, corrections: {} };
+let state = { records: {}, deleted: {}, rate: 13, rateHistory: [], lastExport: null, deposits: {}, corrections: {} };
 
 /* ---------- opslag valideren: geen enkele consument mag op vuile data crashen ---------- */
 function validDayKey(k) {
@@ -265,6 +265,23 @@ function cleanCorrections(raw) {
   });
   return out;
 }
+/* Tariefhistorie: sinds welke dag gold welk uurloon. Oudere weken houden zo
+   hun oude tarief, ook nadat op de telefoon een nieuw tarief is ingevuld. */
+function cleanRateHistory(raw) {
+  const out = [];
+  if (Array.isArray(raw)) raw.forEach(x => {
+    if (!x || typeof x !== "object") return;
+    const from = String(x.from || ""), r = +x.rate;
+    if (validDayKey(from) && isFinite(r) && r >= 0 && r <= 100000) out.push({ from: from, rate: r });
+  });
+  out.sort((a, b) => a.from.localeCompare(b.from));
+  const uniek = [];
+  out.forEach(x => {
+    if (uniek.length && uniek[uniek.length - 1].from === x.from) uniek[uniek.length - 1] = x;
+    else uniek.push(x);
+  });
+  return uniek;
+}
 function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -275,6 +292,7 @@ function loadState() {
       state.deposits = cleanDeposits(p.deposits); state.corrections = cleanCorrections(p.corrections);
       state.pair = p.pair || ""; state.fp = p.fp || ""; state.lastPc = p.lastPc || ""; state.dirty = !!p.dirty; state.lastSent = p.lastSent || null;
       state.rate = Number.isFinite(p.rate) && p.rate >= 0 && p.rate <= 100000 ? p.rate : 13;
+      state.rateHistory = cleanRateHistory(p.rateHistory);
       state.lastExport = p.lastExport || null;
     }
   } catch (e) { /* lege start */ }
@@ -511,15 +529,25 @@ function dayHours(key) {
   const r = state.records[key]; if (!r) return 0;
   return recordMinutes(key, r, new Date()) / 60;
 }
+function rateVoor(key) {                         // uurloon dat op die dag gold
+  const h = state.rateHistory || [];
+  if (!h.length) return state.rate;
+  let r = h[0].rate;
+  for (const x of h) { if (x.from <= key) r = x.rate; else break; }
+  return r;
+}
 function monthEarned(y, m, upto) {                // verdiend uit uren in die maand, t/m 'upto' (Date) of de hele maand
   let last = new Date(y, m, 0).getDate();
   if (upto) {
     if (upto < monthStart(y, m)) return 0;
     if (upto.getFullYear() === y && upto.getMonth() + 1 === m) last = upto.getDate();
   }
-  let h = 0;
-  for (let d = 1; d <= last; d++) h += dayHours(y + "-" + pad(m) + "-" + pad(d));
-  return h * state.rate;
+  let bedrag = 0;
+  for (let d = 1; d <= last; d++) {
+    const k = y + "-" + pad(m) + "-" + pad(d);
+    bedrag += dayHours(k) * rateVoor(k);
+  }
+  return bedrag;
 }
 function corrTotal(y, m, upto) {                  // afstemmingen van de pc in die maand, t/m 'upto'
   const pre = y + "-" + pad(m) + "-", lim = upto ? iso(upto) : "9999-99-99";
@@ -549,6 +577,7 @@ const hasCashEffect = (y, m) => depositFor(y, m) > 0 || hasCorr(y, m);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function headHTML(i, d, rec) {
   const h = dayHours(iso(d));
+  const tarief = rateVoor(iso(d));
   const over = h > STANDAARD_DAGUREN ? h - STANDAARD_DAGUREN : 0;   // overuren die dag
   const cl = listOf(rec.clients).map(c => (c && typeof c === "object" ? c.name : c) || "").filter(Boolean).join(", ");
   const pu = listOf(rec.purchases).map(p => {
@@ -561,8 +590,8 @@ function headHTML(i, d, rec) {
     '<div class="nums">' +
       '<div class="num"><span class="hours' + (h ? "" : " zero") + '">' + (h ? nl(h) + " u" : "—") + '</span>' +
         (over ? '<span class="extra">+' + nlKort(over) + ' u over</span>' : "") + '</div>' +
-      '<div class="num"><span class="pay">' + (h ? eur(h * state.rate) : "") + '</span>' +
-        (over ? '<span class="extra">+' + eur(over * state.rate) + '</span>' : "") + '</div>' +
+      '<div class="num"><span class="pay">' + (h ? eur(h * tarief) : "") + '</span>' +
+        (over ? '<span class="extra">+' + eur(over * tarief) + '</span>' : "") + '</div>' +
     '</div></div>' +
     (t ? '<div class="line">🕐 ' + esc(t) + '</div>' : "") + (cl ? '<div class="line">👤 ' + esc(cl) + '</div>' : "") + (pu ? '<div class="line">🧾 ' + esc(pu) + '</div>' : "");
 }
@@ -597,18 +626,25 @@ $("badgeBtn").addEventListener("click", async () => {
 });
 
 function updateTotals() {
-  let h = 0, p = 0, over = 0;
+  let h = 0, p = 0, over = 0, weekPay = 0, overPay = 0;
   for (let i = 0; i < 7; i++) {
-    const rec = recOf(iso(addDays(weekStart, i)));
-    const dh = dayHours(iso(addDays(weekStart, i)));
+    const k = iso(addDays(weekStart, i));
+    const rec = recOf(k);
+    const dh = dayHours(k);
+    const tarief = rateVoor(k);
     h += dh;
-    if (dh > STANDAARD_DAGUREN) over += dh - STANDAARD_DAGUREN;   // overuren per dag
+    weekPay += dh * tarief;
+    if (dh > STANDAARD_DAGUREN) {
+      const o = dh - STANDAARD_DAGUREN;    // overuren per dag
+      over += o;
+      overPay += o * tarief;
+    }
     listOf(rec.purchases).forEach(x => { p += +(x && typeof x === "object" ? x.amount : 0) || 0; });
   }
   $("totHours").innerHTML = "Totaal uren: " + nl(h) +
     (over ? '<span class="extra">+' + nlKort(over) + ' u over</span>' : "");
-  $("totPay").innerHTML = "Week: " + eur(h * state.rate) +
-    (over ? '<span class="extra">+' + eur(over * state.rate) + '</span>' : "");
+  $("totPay").innerHTML = "Week: " + eur(weekPay) +
+    (over ? '<span class="extra">+' + eur(overPay) + '</span>' : "");
   $("totBuy").textContent = p ? "Aankopen deze week: " + eur(p) : "";
   const we = addDays(weekStart, 6), cashMonths = monthsIn(weekStart, we).filter(([y, m]) => hasCashEffect(y, m)), box = $("totCash");
   if (!cashMonths.length) box.hidden = true;
@@ -622,16 +658,16 @@ function updateTotals() {
   }
   const ref = selected && isInWeek(selected) ? selected : iso(weekStart), pre = ref.slice(0, 7);
   const vandaagK = iso(new Date());
-  let mh = 0, mp = 0, md = 0;
+  let mh = 0, mp = 0, md = 0, mPay = 0;
   // Toekomstige datums (bijv. uit een pc-snapshot) tellen niet in de maand mee.
   for (const k in state.records) if (validDayKey(k) && k.startsWith(pre) && k <= vandaagK) {
     const rec = state.records[k], x = dayHours(k);
-    mh += x; if (x) md++;
+    mh += x; mPay += x * rateVoor(k); if (x) md++;
     listOf(rec.purchases).forEach(y => { mp += +(y && typeof y === "object" ? y.amount : 0) || 0; });
   }
   const mn = new Date(+pre.slice(0, 4), +pre.slice(5, 7) - 1, 1).toLocaleString("nl-BE", { month: "long", year: "numeric" });
   const py = +pre.slice(0, 4), pm = +pre.slice(5, 7);
-  $("totMonth").innerHTML = "<b>" + mn + "</b><br>" + nl(mh) + " uur &middot; " + eur(mh * state.rate) + "<br>" + md + " dagen" + (mp ? " &middot; aankopen " + eur(mp) : "") +
+  $("totMonth").innerHTML = "<b>" + mn + "</b><br>" + nl(mh) + " uur &middot; " + eur(mPay) + "<br>" + md + " dagen" + (mp ? " &middot; aankopen " + eur(mp) : "") +
     (hasCashEffect(py, pm) ? "<br>gestort " + eur(depositFor(py, pm)) + " &middot; cash te ontvangen " + eur(cashDueMonth(py, pm)) : "");
 }
 let scrollNaOpen = null;
@@ -900,7 +936,20 @@ $("thisWeek").addEventListener("click", () => {
 $("rate").addEventListener("change", () => {
   flush();   // eerst de lopende invoer bewaren; render() bouwt de editor opnieuw op
   const v = parseFloat($("rate").value.replace("€", "").replace(",", "."));
-  if (Number.isFinite(v) && v >= 0 && v <= 100000) { state.rate = v; saveState(); }
+  if (Number.isFinite(v) && v >= 0 && v <= 100000 && v !== state.rate) {
+    let h = cleanRateHistory(state.rateHistory);
+    if (!h.length) {                       // eerste wijziging: oude tarief blijft gelden
+      const keys = Object.keys(state.records).filter(validDayKey).sort();
+      h = [{ from: keys[0] || iso(new Date()), rate: state.rate }];
+    }
+    const today = iso(new Date());
+    h = h.filter(x => x.from !== today);
+    h.push({ from: today, rate: v });
+    h.sort((a, b) => a.from.localeCompare(b.from));
+    state.rateHistory = h;
+    state.rate = v;
+    saveState();
+  }
   render();
 });
 
@@ -965,6 +1014,9 @@ $("restoreFile").addEventListener("change", async e => {
     if (!confirm(keys.length + " dag(en) terugzetten?")) return;
     Object.assign(state.records, nieuwe);
     if (Number.isFinite(d.rate) && d.rate >= 0 && d.rate <= 100000) state.rate = d.rate;
+    if (Array.isArray(d.rateHistory) && d.rateHistory.length) {
+      state.rateHistory = cleanRateHistory(d.rateHistory);
+    }
     if (d.deposits && typeof d.deposits === "object") state.deposits = cleanDeposits(d.deposits);
     if (d.corrections && typeof d.corrections === "object") state.corrections = cleanCorrections(d.corrections);
     if (keys.length) markDirty();

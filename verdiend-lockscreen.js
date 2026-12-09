@@ -6,11 +6,12 @@
 const TOPIC = "wu-widget-4e91c7a2b8d60f35";   // vaste topic, gelijk in app, pc en widgets
 const NTFY = "https://ntfy.sh/";
 const UURLOON_FALLBACK = 13;
-const REFRESH_MINUTEN = 15;                   // vraag niet vaker dan elk kwartier
+const REFRESH_MINUTEN = 5;                    // vraag elke 5 minuten; iOS beslist uiteindelijk
+const SYNC_MINUTEN = REFRESH_MINUTEN;         // één gedeelde ophaalronde per 5 minuten
 // De tik-actie staat in de widget-instelling: Bij interactie ▸ Open URL ▸
 // webapp://toshalbir.github.io/astyle/ . Geen widget.url in dit script: die
 // overruled de instelling en laat iOS terugvallen op Scriptable.
-const VERSIE = "L10";
+const VERSIE = "L13";
 
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), "werkuren-widget-cache.json");   // gedeeld met de grote widget
@@ -21,6 +22,13 @@ function pad(n) { return String(n).padStart(2, "0"); }
 
 function dateKey(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Vaste grens (09:00, 09:05, 09:10, ...). Beide widgets rekenen met
+// dezelfde slot, zodat ze binnen één slot dezelfde momentopname gebruiken.
+function syncSlot(datum) {
+  const stap = SYNC_MINUTEN * 60 * 1000;
+  return Math.floor(((datum ? datum.getTime() : Date.now()) / stap)) * stap;
 }
 
 function hhmm(h, m) { return `${pad(h)}:${pad(m)}`; }
@@ -119,6 +127,27 @@ function schrijfCache(obj) {
   writeCache(obj);
 }
 
+// De gedeelde slot opnieuw omzetten naar berichten. Zo hoeft de tweede widget
+// niet nog eens ntfy op te halen en ziet hij exact dezelfde cijfers.
+function berichtenUitCache(c, datum) {
+  const uit = [];
+  const at = Number(c.at) || 0;
+  uit.push({ d: {
+    date: c.date, start: c.start || "", end: c.end || "",
+    rate: c.rate, records: c.records, yearMin: c.yearMin,
+    at: at, clear: c.clear === true
+  }, tijd: at });
+  const gister = dateKey(new Date(datum.getFullYear(), datum.getMonth(), datum.getDate() - 1));
+  if (c.gisterRecords && c.gisterRecords[gister]) {
+    uit.push({ d: { date: gister, records: c.gisterRecords,
+      rate: c.rate, at: at }, tijd: at });
+  }
+  if (typeof c.pcYearMin === "number") {
+    uit.push({ d: { source: "pc", yearMin: c.pcYearMin, at: at }, tijd: at });
+  }
+  return uit;
+}
+
 // Nachtdienst: eind vóór start betekent doorlopend naar de volgende dag.
 function tijdenVoor(rec, key) {
   const s = parseTime(rec && rec.start);
@@ -161,15 +190,33 @@ function nachtOverdracht(rec, key, nu) {
 
 const nu = new Date();
 const vandaag = dateKey(nu);
+const slot = syncSlot(nu);
 const info = { fout: null, start: null, eind: null, tarief: UURLOON_FALLBACK,
   minuten: 0, euro: 0, cached: false };
+const oud = readCache();
+const gedeeld = !!(oud && oud.date === vandaag && oud.slot === slot);
 
 let berichten = [];
-try {
-  berichten = await haalBerichten();
-} catch (error) {
-  console.log("ntfy niet bereikbaar");
+if (gedeeld) {
+  // Deze slot is al opgehaald door de andere widget: deel die momentopname.
+  berichten = berichtenUitCache(oud, nu);
+} else {
+  try {
+    berichten = await haalBerichten();
+  } catch (error) {
+    console.log("ntfy niet bereikbaar");
+  }
 }
+
+// Nachtdienst van gisteren moet in de gedeelde slot mee bewaard blijven.
+const gisterSleutel = dateKey(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 1));
+const gisterBron = berichten
+  .filter(function (b) {
+    return b.d && b.d.date === gisterSleutel && b.d.records &&
+      typeof b.d.records === "object";
+  })
+  .sort(function (a, b) { return b.tijd - a.tijd; })[0];
+const gisterRecords = gisterBron ? gisterBron.d.records : null;
 
 const bronnen = berichten
   .filter(function (b) { return b.d && b.d.date === vandaag; })
@@ -177,7 +224,6 @@ const bronnen = berichten
 
 // De cache van vandaag is een extra bron. Zo blijft een goed beginuur
 // zichtbaar als er tussendoor een leeg bericht binnenkomt.
-const oud = readCache();
 let cacheBron = null;
 if (oud && oud.date === vandaag) {
   cacheBron = { d: oud, tijd: Number(oud.at) || 0 };
@@ -242,11 +288,13 @@ if (data) {
     pcYearMin: pcBerichten.length ? pcYearMin :
       (oud && typeof oud.pcYearMin === "number" ? oud.pcYearMin : null),
     at: Number(data.at) || 0,
-    clear: data.clear === true
+    clear: data.clear === true,
+    slot: slot, gisterRecords: gisterRecords
   });
 } else {
   info.fout = berichten.length ? "Nog geen beginuur ingevuld" : "Geen verbinding";
 }
+info.bijgewerkt = Number(data && data.at) || (oud && Number(oud.at)) || 0;
 
 // Een nachtdienst van gisteren loopt vandaag nog door — ook als er vandaag
 // nog geen bericht is. Lege einduren tellen niet mee.
@@ -277,7 +325,7 @@ info.euro = (info.minuten / 60) * info.tarief;
 // iOS haalt op het lockscreen de achtergrond van een widget weg. Daarom tekenen
 // we de witte achtergrond én het bedrag in één afbeelding: die is wél inhoud en
 // blijft dus zichtbaar. Het getal staat er groot en donker in, zonder extra tekst.
-function maakBedragPlaatje(tekst, familie) {
+function maakBedragPlaatje(tekst, familie, bijgewerkt) {
   const rond = familie === "accessoryCircular";
   const breedte = rond ? 180 : 200;
   const hoogte = rond ? 180 : 70;
@@ -296,8 +344,16 @@ function maakBedragPlaatje(tekst, familie) {
   tekening.setTextColor(Color.black());
   tekening.setTextAlignedCenter();
   const regelHoogte = grootte * 1.25;
-  const y = Math.max(0, (hoogte - regelHoogte) / 2);
+  const bijTijd = bijgewerkt ? new Date(bijgewerkt) : null;
+  const y = Math.max(0, (hoogte - regelHoogte) / 2 - (rond || !bijTijd ? 0 : 5));
   tekening.drawTextInRect(tekst, new Rect(0, y, breedte, regelHoogte));
+  if (!rond && bijTijd) {
+    tekening.setFont(Font.systemFont(11));
+    tekening.setTextColor(Color.grayColor());
+    tekening.drawTextInRect(
+      `bijgewerkt ${pad(bijTijd.getHours())}:${pad(bijTijd.getMinutes())}`,
+      new Rect(0, hoogte - 18, breedte, 14));
+  }
 
   return tekening.getImage();
 }
@@ -306,10 +362,8 @@ async function bouwWidget() {
   const familie = config.widgetFamily || "accessoryRectangular";
 
   const widget = new ListWidget();
-  // Volgende kwartgrens: geen onnodige refreshes, maar wel regelmatig actueel.
-  widget.refreshAfterDate = new Date(
-    Math.ceil((Date.now() + 1000) / (REFRESH_MINUTEN * 60 * 1000)) * (REFRESH_MINUTEN * 60 * 1000)
-  );
+  // Volgende 5-minutengrens: regelmatig actueel, beide widgets gelijk.
+  widget.refreshAfterDate = new Date(syncSlot() + SYNC_MINUTEN * 60 * 1000);
   // Tikken opent de geïnstalleerde web-app via de widget-instelling Open URL.
   widget.backgroundColor = Color.white();
   widget.addAccessoryWidgetBackground = false;
@@ -317,12 +371,14 @@ async function bouwWidget() {
 
   if (familie === "accessoryInline") {
     // Inline toont alleen tekst; achtergrond en lettertype worden door iOS genegeerd.
-    widget.addText(info.fout ? "—" : euroBedrag(info.euro));
+    const bij = info.bijgewerkt ? new Date(info.bijgewerkt) : null;
+    widget.addText((info.fout ? "—" : euroBedrag(info.euro)) +
+      (bij ? ` · ${pad(bij.getHours())}:${pad(bij.getMinutes())}` : ""));
     return widget;
   }
 
   const tekst = info.fout ? "—" : euroBedrag(info.euro);
-  const plaatje = widget.addImage(maakBedragPlaatje(tekst, familie));
+  const plaatje = widget.addImage(maakBedragPlaatje(tekst, familie, info.bijgewerkt));
   plaatje.applyFillingContentMode();
   return widget;
 }

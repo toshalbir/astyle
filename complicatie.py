@@ -210,7 +210,7 @@ def bereken(nu):
     ])
 
     if data is None and not gister_berichten:
-        return 0.0, 0, UURLOON_FALLBACK, False
+        return 0.0, 0, UURLOON_FALLBACK, False, 0
 
     recs = dict(data.get("records") or {}) if data else {}
     tarief = UURLOON_FALLBACK
@@ -246,7 +246,13 @@ def bereken(nu):
     minuten += nacht_overdracht(recs.get(gisteren), gisteren, nu)
 
     afgerond = int(minuten // AFROND_MINUTEN) * AFROND_MINUTEN
-    return round(afgerond / 60.0 * tarief, 2), afgerond, tarief, bool(data)
+    bron_at = 0
+    if data:
+        try:
+            bron_at = int(float(data.get("at") or 0))
+        except (TypeError, ValueError):
+            bron_at = 0
+    return round(afgerond / 60.0 * tarief, 2), afgerond, tarief, bool(data), bron_at
 
 
 def euro_tekst(bedrag):
@@ -274,8 +280,14 @@ def schrijf_json(pad, data):
 
 def main():
     nu = dt.datetime.now(TIJDZONE)
-    bedrag, minuten, tarief, heeft_data = bereken(nu)
+    bedrag, minuten, tarief, heeft_data, bron_at = bereken(nu)
     bijgewerkt = nu.astimezone(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    if bron_at > 0:
+        bron_moment = dt.datetime.fromtimestamp(bron_at / 1000, dt.timezone.utc)
+        bron_iso = bron_moment.isoformat(timespec="seconds").replace("+00:00", "Z")
+        bron_tijd = bron_moment.astimezone(TIJDZONE).strftime("%H:%M")
+    else:
+        bron_iso, bron_tijd = "", ""
     tekst = "€ " + euro_tekst(bedrag) if heeft_data or bedrag else "—"
     status = "ok" if heeft_data or bedrag else "geen beginuur"
 
@@ -295,6 +307,8 @@ def main():
         "max": 1000,
         "minutes": minuten,
         "rate": tarief,
+        "bronAt": bron_iso,
+        "bronTijd": bron_tijd,
     }
 
     # Gratis variant: basisvelden die Complica ook in de gratis laag gebruikt.
@@ -310,6 +324,8 @@ def main():
         "unit": "€",
         "label": "Vandaag",
         "status": status,
+        "bronAt": bron_iso,
+        "bronTijd": bron_tijd,
     }
 
     # Optionele witte variant: gelijk aan de gratis JSON, maar met een
