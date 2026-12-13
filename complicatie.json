@@ -1,11 +1,11 @@
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag",
-  "updatedAt": "2026-12-13T08:41:27Z",
-  "text": "€ 0,00",
+  "updatedAt": "2026-12-13T19:56:22Z",
+  "text": "—",
   "value": 0.0,
   "unit": "€",
-  "status": "ok",
+  "status": "geen beginuur",
   "label": "Vandaag",
   "icon": "eurosign",
   "color": "#1D4ED8",
@@ -13,6 +13,6 @@
   "max": 1000,
   "minutes": 0,
   "rate": 13.0,
-  "bronAt": "2026-12-13T07:43:08Z",
-  "bronTijd": "08:43"
+  "bronAt": "",
+  "bronTijd": ""
 }

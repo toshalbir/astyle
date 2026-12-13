@@ -1,13 +1,13 @@
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag (wit)",
-  "updatedAt": "2026-12-13T08:41:27Z",
-  "text": "€ 0,00",
+  "updatedAt": "2026-12-13T19:56:22Z",
+  "text": "—",
   "value": 0.0,
   "unit": "€",
   "label": "Vandaag",
-  "status": "ok",
-  "bronAt": "2026-12-13T07:43:08Z",
-  "bronTijd": "08:43",
+  "status": "geen beginuur",
+  "bronAt": "",
+  "bronTijd": "",
   "color": "#FFFFFF"
 }
