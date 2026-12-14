@@ -1,9 +1,9 @@
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag",
-  "updatedAt": "2026-12-14T11:28:33Z",
-  "text": "€ 57,42",
-  "value": 57.42,
+  "updatedAt": "2026-12-14T13:12:45Z",
+  "text": "€ 80,17",
+  "value": 80.17,
   "unit": "€",
   "status": "ok",
   "label": "Vandaag",
@@ -11,8 +11,8 @@
   "color": "#1D4ED8",
   "min": 0,
   "max": 1000,
-  "minutes": 265,
+  "minutes": 370,
   "rate": 13.0,
-  "bronAt": "2026-12-14T07:21:16Z",
-  "bronTijd": "08:21"
+  "bronAt": "2026-12-14T12:10:47Z",
+  "bronTijd": "13:10"
 }
