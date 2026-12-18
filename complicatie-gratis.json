@@ -1,12 +1,12 @@
 {
   "schemaVersion": 3,
   "source": "Astyle uren — vandaag (gratis)",
-  "updatedAt": "2026-12-18T20:24:44Z",
-  "text": "€ 136,50",
-  "value": 136.5,
+  "updatedAt": "2026-12-18T23:47:21Z",
+  "text": "—",
+  "value": 0.0,
   "unit": "€",
   "label": "Vandaag",
-  "status": "ok",
-  "bronAt": "2026-12-18T18:47:21Z",
-  "bronTijd": "19:47"
+  "status": "geen beginuur",
+  "bronAt": "",
+  "bronTijd": ""
 }
